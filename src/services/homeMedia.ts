@@ -20,6 +20,10 @@ export type HomeMediaItem = {
   actionTargetId?: number | null;
   actionExternalUrl?: string | null;
   isActive: boolean;
+  mediaType?: 'image' | 'video';
+  videoUrl?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
 };
 
 export type HomeMediaDraft = {
@@ -83,6 +87,10 @@ export type SaveHomeMediaItemPayload = {
   actionTargetId?: number | null;
   actionExternalUrl?: string | null;
   isActive: boolean;
+  mediaType?: 'image' | 'video';
+  videoUrl?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
 };
 
 export type SaveHomeMediaSnapshotPayload = {

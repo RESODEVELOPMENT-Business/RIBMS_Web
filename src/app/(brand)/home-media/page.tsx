@@ -871,6 +871,10 @@ export default function HomeMediaPage() {
               item.actionType === 'Article'
                 ? null
                 : item.actionExternalUrl || null,
+            mediaType: item.mediaType || 'image',
+            videoUrl: item.videoUrl || null,
+            startDate: item.startDate || null,
+            endDate: item.endDate || null,
             isActive: true,
           };
         }),
@@ -1269,6 +1273,57 @@ export default function HomeMediaPage() {
                                 className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-xs dark:border-gray-700 dark:bg-gray-800"
                               />
                             </label>
+                          )}
+
+                          <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
+                            <label className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">
+                              Lịch bắt đầu (tùy chọn)
+                              <input
+                                type="datetime-local"
+                                value={item.startDate ? item.startDate.slice(0, 16) : ''}
+                                disabled={busy}
+                                onChange={(e) =>
+                                  updateItemByLocalId(item.localId, {
+                                    startDate: e.target.value ? new Date(e.target.value).toISOString() : null,
+                                  })
+                                }
+                                className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-800"
+                              />
+                            </label>
+                            <label className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">
+                              Lịch kết thúc (tùy chọn)
+                              <input
+                                type="datetime-local"
+                                value={item.endDate ? item.endDate.slice(0, 16) : ''}
+                                disabled={busy}
+                                onChange={(e) =>
+                                  updateItemByLocalId(item.localId, {
+                                    endDate: e.target.value ? new Date(e.target.value).toISOString() : null,
+                                  })
+                                }
+                                className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-800"
+                              />
+                            </label>
+                          </div>
+                          {item.groupKey === 'hero' && (
+                            <div className="space-y-1 pt-1">
+                              <label className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">
+                                Video ngắn lặp lại (URL MP4 — tùy chọn cho Banner Hero)
+                                <input
+                                  type="text"
+                                  value={item.videoUrl ?? ''}
+                                  disabled={busy}
+                                  placeholder="https://.../teaser.mp4"
+                                  onChange={(e) =>
+                                    updateItemByLocalId(item.localId, {
+                                      videoUrl: e.target.value || null,
+                                      mediaType: e.target.value ? 'video' : 'image',
+                                    })
+                                  }
+                                  className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-800"
+                                />
+                              </label>
+                            </div>
                           )}
                         </div>
                       )}

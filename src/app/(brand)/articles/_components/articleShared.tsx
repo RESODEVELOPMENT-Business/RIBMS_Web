@@ -48,6 +48,7 @@ export const blockTypeLabels: Record<BrandArticleBlockType, string> = {
   heading: 'Tiêu đề đoạn (Heading)',
   paragraph: 'Đoạn văn (Paragraph)',
   image: 'Hình ảnh (Image)',
+  video: 'Video (MP4 / Link)',
 };
 
 export function formatDateTime(iso?: string | null): string {

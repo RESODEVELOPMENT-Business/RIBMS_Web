@@ -38,6 +38,8 @@ type EditableBlock = {
   type: BrandArticleBlockType;
   text: string;
   imageUrl: string;
+  videoUrl?: string;
+  thumbnailUrl?: string;
   alt: string;
   uploading: boolean;
 };
@@ -138,9 +140,13 @@ export default function BrandArticleEditor({
         (snapshot.blocks ?? []).map((b, idx) => ({
           localId: makeLocalId(`blk-${idx}`),
           type:
-            b.type === 'heading' || b.type === 'image' ? b.type : 'paragraph',
+            b.type === 'heading' || b.type === 'image' || b.type === 'video'
+              ? b.type
+              : 'paragraph',
           text: b.text ?? '',
           imageUrl: b.imageUrl ?? '',
+          videoUrl: b.videoUrl ?? '',
+          thumbnailUrl: b.thumbnailUrl ?? '',
           alt: b.alt ?? '',
           uploading: false,
         })),
@@ -255,6 +261,13 @@ export default function BrandArticleEditor({
           ? {
               type: 'image',
               imageUrl: b.imageUrl.trim() || null,
+              alt: b.alt.trim() || null,
+            }
+          : b.type === 'video'
+          ? {
+              type: 'video',
+              videoUrl: b.videoUrl?.trim() || null,
+              thumbnailUrl: b.thumbnailUrl?.trim() || null,
               alt: b.alt.trim() || null,
             }
           : {
@@ -473,6 +486,13 @@ export default function BrandArticleEditor({
         }
         if (blk.alt.trim().length > 300) {
           return `Khối #${i + 1} (Mô tả ảnh alt) tối đa 300 ký tự.`;
+        }
+      } else if (blk.type === 'video') {
+        if (requireCompleteForPublish && !blk.videoUrl?.trim()) {
+          return `Khối #${i + 1} (Video) chưa nhập đường dẫn video.`;
+        }
+        if (blk.alt.trim().length > 300) {
+          return `Khối #${i + 1} (Mô tả video) tối đa 300 ký tự.`;
         }
       }
     }
@@ -1063,6 +1083,14 @@ export default function BrandArticleEditor({
                   >
                     + Hình ảnh
                   </button>
+                  <button
+                    type="button"
+                    disabled={busy || blocks.length >= 50}
+                    onClick={() => handleAddBlock('video')}
+                    className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+                  >
+                    + Video
+                  </button>
                 </div>
               </div>
 
@@ -1256,6 +1284,75 @@ export default function BrandArticleEditor({
                           )}
                         </div>
                       )}
+
+                      {blk.type === 'video' && (
+                        <div className="space-y-3">
+                          <div>
+                            <label className="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">
+                              Đường dẫn Video (URL MP4 hoặc liên kết ngoài)
+                            </label>
+                            <input
+                              type="text"
+                              value={blk.videoUrl || ''}
+                              disabled={busy}
+                              onChange={(e) =>
+                                handleUpdateBlock(blk.localId, {
+                                  videoUrl: e.target.value,
+                                })
+                              }
+                              placeholder="https://.../video.mp4"
+                              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-900 focus:border-brand focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+                            />
+                          </div>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div>
+                              <label className="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">
+                                Ảnh đại diện (Thumbnail / Poster URL)
+                              </label>
+                              <input
+                                type="text"
+                                value={blk.thumbnailUrl || ''}
+                                disabled={busy}
+                                onChange={(e) =>
+                                  handleUpdateBlock(blk.localId, {
+                                    thumbnailUrl: e.target.value,
+                                  })
+                                }
+                                placeholder="https://.../poster.jpg"
+                                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-900 focus:border-brand focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">
+                                Chú thích video (Alt)
+                              </label>
+                              <input
+                                type="text"
+                                value={blk.alt}
+                                disabled={busy}
+                                maxLength={300}
+                                onChange={(e) =>
+                                  handleUpdateBlock(blk.localId, {
+                                    alt: e.target.value,
+                                  })
+                                }
+                                placeholder="Mô tả video..."
+                                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-900 focus:border-brand focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+                              />
+                            </div>
+                          </div>
+                          {blk.videoUrl && (
+                            <div className="overflow-hidden rounded-lg border border-gray-200 bg-black">
+                              <video
+                                src={blk.videoUrl}
+                                poster={blk.thumbnailUrl}
+                                controls
+                                className="max-h-56 w-full"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -1384,6 +1481,29 @@ export default function BrandArticleEditor({
                             ) : (
                               <div className="flex h-28 items-center justify-center rounded-xl border border-dashed border-gray-300 bg-gray-100 text-xs text-gray-400">
                                 Chưa chọn ảnh minh họa
+                              </div>
+                            )}
+                            {blk.alt && (
+                              <figcaption className="text-center text-[11px] text-gray-500">
+                                {blk.alt}
+                              </figcaption>
+                            )}
+                          </figure>
+                        );
+                      }
+                      if (blk.type === 'video') {
+                        return (
+                          <figure key={blk.localId} className="space-y-1">
+                            {blk.videoUrl ? (
+                              <video
+                                src={blk.videoUrl}
+                                poster={blk.thumbnailUrl}
+                                controls
+                                className="h-auto w-full rounded-xl bg-black"
+                              />
+                            ) : (
+                              <div className="flex h-28 items-center justify-center rounded-xl border border-dashed border-gray-300 bg-gray-100 text-xs text-gray-400">
+                                Chưa nhập đường dẫn video
                               </div>
                             )}
                             {blk.alt && (

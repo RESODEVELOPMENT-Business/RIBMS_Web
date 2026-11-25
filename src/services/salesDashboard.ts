@@ -823,4 +823,270 @@ export const getMemberCardLedger = async (query: MemberCardLedgerQueryParams) =>
   return await apiClient(`/orders/dashboard/member-card-ledger?${params.toString()}`);
 };
 
+// ── Operations Hub ──────────────────────────────────────────────────
+
+export interface StoreKpiPilotData {
+  storeId: number;
+  storeName: string;
+  workDate: string;
+  orderCount: number;
+  confirmedHours: number;
+  ordersPerHour: number | null;
+  incompleteShiftsCount: number;
+  completeness: 'Full' | 'DataIncomplete' | 'Unavailable';
+  reasonCode: string | null;
+  evidenceRefs: string[];
+  sourceAsOf: string;
+}
+
+export const getOperationsHubKpiPilot = async (storeId?: number, workDate?: string): Promise<{ data: StoreKpiPilotData }> => {
+  const params = new URLSearchParams();
+  if (storeId) params.append('storeId', storeId.toString());
+  if (workDate) params.append('workDate', workDate);
+  return await apiClient(`/operations-hub/kpi-pilot?${params.toString()}`);
+};
+
+export const getOperationsHubBrief = async (storeId?: number, period?: string) => {
+  const params = new URLSearchParams();
+  if (storeId) params.append('storeId', storeId.toString());
+  if (period) params.append('period', period);
+  return await apiClient(`/operations-hub/brief?${params.toString()}`);
+};
+
+export interface OperationsHubFinding {
+  findingId: string;
+  brandId?: number;
+  storeId: number;
+  storeName: string;
+  period: string;
+  metricCode: string;
+  amount: number;
+  unit: string;
+  completeness: 'Full' | 'DataIncomplete' | 'Unavailable';
+  reasonCode?: string;
+  sourceAsOf: string;
+  evidenceRefs: string[];
+  status: 'New' | 'Verifying' | 'Explained' | 'Closed';
+}
+
+export interface OperationsHubEvidenceLine {
+  itemCode: string;
+  itemName: string;
+  bookQuantity: number;
+  actualQuantity: number;
+  varianceQuantity: number;
+  unitPrice: number;
+  varianceAmount: number;
+  note?: string;
+}
+
+export interface OperationsHubEvidence {
+  evidenceId: string;
+  findingId: string;
+  sourceSystem: string;
+  documentType: string;
+  sourceDocumentId: string;
+  documentNumber: string;
+  timestamp: string;
+  summary: string;
+  lines: OperationsHubEvidenceLine[];
+}
+
+export const getOperationsHubFindings = async (
+  storeId?: number,
+  period?: string,
+  metricType?: string
+): Promise<{ data: OperationsHubFinding[] }> => {
+  const params = new URLSearchParams();
+  if (storeId) params.append('storeId', storeId.toString());
+  if (period) params.append('period', period);
+  if (metricType) params.append('metricType', metricType);
+  return await apiClient(`/operations-hub/findings?${params.toString()}`);
+};
+
+export const getOperationsHubEvidence = async (
+  findingId: string,
+  onlyDiscrepancies: boolean = true,
+  itemCode?: string
+): Promise<{ data: OperationsHubEvidence }> => {
+  const params = new URLSearchParams();
+  params.append('onlyDiscrepancies', onlyDiscrepancies.toString());
+  if (itemCode) params.append('itemCode', itemCode);
+  return await apiClient(`/operations-hub/findings/${encodeURIComponent(findingId)}/evidence?${params.toString()}`);
+};
+
+export interface ReviewFindingPayload {
+  status: 'New' | 'Verifying' | 'Explained' | 'Closed';
+  explanationNote?: string;
+  evidenceRef?: string;
+  expectedVersion: number;
+}
+
+export const reviewOperationsHubFinding = async (findingId: string, payload: ReviewFindingPayload) => {
+  return await apiClient(`/operations-hub/findings/${encodeURIComponent(findingId)}/review`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    headers: { 'Content-Type': 'application/json' },
+  });
+};
+
+export interface AskHermesChatPayload {
+  question: string;
+  storeId?: number;
+  brandId?: number;
+  period?: string;
+  findingId?: string;
+  sessionId?: string;
+}
+
+export interface HermesChatMetrics {
+  totalOrders?: number;
+  totalRevenue?: number;
+  totalReceipts?: number;
+  totalUsageOrders?: number;
+  totalIncompleteShifts?: number;
+  recommendedMorningStaff?: number;
+  recommendedEveningStaff?: number;
+  storesCount?: number;
+  targetStoreName?: string;
+}
+
+export interface HermesChatResponseData {
+  question: string;
+  answer: string;
+  intent?: string;
+  suggestedQuestions?: string[];
+  metrics?: HermesChatMetrics;
+  findingId?: string;
+  storeId?: number;
+  brandId?: number;
+  timestamp: string;
+}
+
+export const askHermesOperationsHub = async (
+  payload: AskHermesChatPayload
+): Promise<{ data: HermesChatResponseData }> => {
+  return await apiClient('/operations-hub/chat', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    headers: { 'Content-Type': 'application/json' },
+  });
+};
+
+export interface AssistantFeedbackPayload {
+  messageId: string;
+  question: string;
+  isPositive: boolean;
+  feedbackNote?: string;
+}
+
+export const submitAssistantFeedback = async (payload: AssistantFeedbackPayload) => {
+  return await apiClient('/operations-hub/chat/feedback', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    headers: { 'Content-Type': 'application/json' },
+  });
+};
+
+export interface WorkforceEmployeeAssignment {
+  registrationId: number;
+  employeeId: number;
+  employeeName: string;
+  role: string;
+  reason: string;
+}
+
+export interface WorkforceSlotDraftItem {
+  workDate: string;
+  slotLabel: string;
+  startTime: string;
+  endTime: string;
+  requiredStaff: number;
+  allocatedStaffCount: number;
+  shortfall: number;
+  isUnderstaffed: boolean;
+  assignedEmployees: WorkforceEmployeeAssignment[];
+}
+
+export interface WorkforceUnassignedItem {
+  registrationId: number;
+  employeeId: number;
+  employeeName: string;
+  workDate: string;
+  requestedTime: string;
+  reason: string;
+}
+
+export interface WorkforceScheduleDraftData {
+  storeId: number;
+  storeName: string;
+  dateFrom: string;
+  dateTo: string;
+  totalRegistrations: number;
+  proposedApprovedCount: number;
+  proposedRejectedCount: number;
+  totalUnderstaffedSlots: number;
+  summaryMessage: string;
+  slots: WorkforceSlotDraftItem[];
+  unassigned: WorkforceUnassignedItem[];
+  warnings: string[];
+}
+
+export const getOperationsHubScheduleDraft = async (
+  storeId?: number,
+  dateFrom?: string,
+  dateTo?: string
+): Promise<{ data: WorkforceScheduleDraftData }> => {
+  const params = new URLSearchParams();
+  if (storeId) params.append('storeId', storeId.toString());
+  if (dateFrom) params.append('dateFrom', dateFrom);
+  if (dateTo) params.append('dateTo', dateTo);
+  return await apiClient(`/operations-hub/workforce/schedule-draft?${params.toString()}`);
+};
+
+export interface CustomerRetentionItem {
+  customerId: number;
+  customerName: string;
+  phoneMasked: string;
+  lastOrderDate: string;
+  daysSinceLastOrder: number;
+  hasMarketingConsent: boolean;
+  assignedGroup: 'Target' | 'Control' | 'Excluded_NoConsent';
+}
+
+export interface CustomerRetentionCohortData {
+  brandId?: number;
+  storeId?: number;
+  storeName: string;
+  inactivityDays: number;
+  asOfDate: string;
+  totalInactiveCustomers: number;
+  excludedNoConsentCount: number;
+  eligibleForMarketingCount: number;
+  targetGroupCount: number;
+  controlGroupCount: number;
+  proposedVoucherDiscount: number;
+  maxCampaignBudget: number;
+  measurementWindowDays: number;
+  summaryMessage: string;
+  sampleCustomers: CustomerRetentionItem[];
+}
+
+export const getCustomerRetentionCohort = async (
+  storeId?: number,
+  inactivityDays: number = 21,
+  asOfDate?: string
+): Promise<{ data: CustomerRetentionCohortData }> => {
+  const params = new URLSearchParams();
+  if (storeId) params.append('storeId', storeId.toString());
+  params.append('inactivityDays', inactivityDays.toString());
+  if (asOfDate) params.append('asOfDate', asOfDate);
+  return await apiClient(`/operations-hub/crm/retention-cohort?${params.toString()}`);
+};
+
+
+
+
+
+
 

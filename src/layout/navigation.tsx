@@ -61,6 +61,7 @@ export function getNavigation(role: string | undefined): NavItem[] {
           icon: <PieChartIcon />,
           name: "Tổng Quan",
           subItems: [
+            { name: "Trung tâm điều hành AI (Hermes)", path: "/operations-hub" },
             { name: "Tổng quan doanh thu", path: "/sales-dashboard" },
             { name: "Mục tiêu KPI (Target)", path: "/sales-dashboard/target-progress" },
             { name: "Doanh thu cửa hàng", path: "/sales-dashboard/top-store-revenues" },
@@ -98,6 +99,7 @@ export function getNavigation(role: string | undefined): NavItem[] {
             { name: "Đặc quyền thành viên", path: "/loyalty-tiers" },
             { name: "Đổi thưởng bằng điểm", path: "/point-rewards" },
             { name: "Giao diện Mobile", path: "/home-media" },
+            { name: "Chiến dịch Splash", path: "/splash-campaign" },
             { name: "Bài viết thương hiệu", path: "/articles" },
           ],
         },
@@ -126,6 +128,7 @@ export function getNavigation(role: string | undefined): NavItem[] {
           icon: <PieChartIcon />,
           name: "Tổng Quan",
           subItems: [
+            { name: "Trung tâm điều hành AI (Hermes)", path: "/store/operations-hub" },
             { name: "Tổng quan doanh thu", path: "/store/shift-sales" },
             { name: "Mục tiêu KPI (Target)", path: "/sales-dashboard/target-progress" },
             { name: "So sánh kỳ", path: "/store/sales-dashboard/comparison" },

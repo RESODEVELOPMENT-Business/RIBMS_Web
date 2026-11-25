@@ -1,11 +1,13 @@
 import { apiClient } from './apiClient';
 
-export type BrandArticleBlockType = 'heading' | 'paragraph' | 'image';
+export type BrandArticleBlockType = 'heading' | 'paragraph' | 'image' | 'video';
 
 export type BrandArticleBlock = {
   type: BrandArticleBlockType | string;
   text?: string | null;
   imageUrl?: string | null;
+  videoUrl?: string | null;
+  thumbnailUrl?: string | null;
   alt?: string | null;
 };
 
