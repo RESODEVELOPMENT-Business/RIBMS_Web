@@ -21,8 +21,6 @@ import {
   type SplashCampaignItem,
 } from '@/services/splashCampaigns';
 
-type TabKey = 'campaigns' | 'config';
-
 function toLocalDatetimeInput(iso?: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
@@ -61,7 +59,7 @@ function formatDisplayDate(iso: string): string {
 export default function SplashCampaignPage() {
   const user = useAuthStore((state) => state.user);
 
-  const [activeTab, setActiveTab] = useState<TabKey>('campaigns');
+  const [showSettings, setShowSettings] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [campaigns, setCampaigns] = useState<SplashCampaignItem[]>([]);
   const [config, setConfig] = useState<SplashBrandConfig | null>(null);
@@ -345,16 +343,26 @@ export default function SplashCampaignPage() {
             Quản lý video/ảnh mở đầu ứng dụng di động theo lịch trình chiến dịch và cấu hình mặc định.
           </p>
         </div>
-        {activeTab === 'campaigns' && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowSettings((prev) => !prev)}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+          >
+            <span>⚙ Cấu hình mặc định & Tần suất</span>
+            <span className="rounded-md bg-brand-50 px-1.5 py-0.5 text-[10px] font-bold text-brand-600 dark:bg-brand-900/30 dark:text-brand-300">
+              {configFrequencyMode === 'OncePerDay' ? '1 lần/ngày' : 'Mỗi lần mở'}
+            </span>
+          </button>
           <button
             type="button"
             onClick={openCreateModal}
             disabled={busy}
-            className="inline-flex items-center justify-center rounded-xl bg-brand px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-brand/90 focus:outline-none"
+            className="inline-flex items-center justify-center rounded-xl bg-brand-500 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-brand-600 focus:outline-none"
           >
             + Tạo chiến dịch mới
           </button>
-        )}
+        </div>
       </div>
 
       {/* Notifications */}
@@ -369,303 +377,288 @@ export default function SplashCampaignPage() {
         </div>
       )}
 
-      {/* Tabs */}
-      <div className="flex border-b border-gray-200 dark:border-gray-800">
-        <button
-          type="button"
-          onClick={() => setActiveTab('campaigns')}
-          className={`border-b-2 px-4 py-3 text-xs font-semibold transition-colors ${
-            activeTab === 'campaigns'
-              ? 'border-brand text-brand'
-              : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
-          }`}
-        >
-          Chiến dịch Splash (Hẹn giờ)
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('config')}
-          className={`border-b-2 px-4 py-3 text-xs font-semibold transition-colors ${
-            activeTab === 'config'
-              ? 'border-brand text-brand'
-              : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
-          }`}
-        >
-          Cấu hình mặc định & Tần suất
-        </button>
-      </div>
-
-      {/* Tab 1: Campaigns */}
-      {activeTab === 'campaigns' && (
-        <div className="space-y-4">
-          {/* Filters */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-gray-500">Trạng thái:</span>
-            {['all', 'running', 'upcoming', 'ended', 'inactive'].map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStatusFilter(st)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize transition-colors ${
-                  statusFilter === st
-                    ? 'bg-brand text-white'
-                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300'
-                }`}
-              >
-                {st === 'all'
-                  ? 'Tất cả'
-                  : st === 'running'
-                  ? 'Đang chạy'
-                  : st === 'upcoming'
-                  ? 'Sắp tới'
-                  : st === 'ended'
-                  ? 'Đã kết thúc'
-                  : 'Tạm dừng'}
-              </button>
-            ))}
+      {/* Collapsible Settings Panel: Cấu hình mặc định & Tần suất */}
+      {showSettings && (
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900 space-y-5">
+          <div className="flex items-start justify-between gap-4 border-b border-gray-100 pb-3 dark:border-gray-800">
+            <div>
+              <h2 className="text-sm font-bold text-gray-900 dark:text-white">
+                Cấu hình mặc định & Tần suất xem
+              </h2>
+              <p className="mt-0.5 text-xs text-gray-500">
+                Áp dụng chung cho tần suất hiển thị Splash và nội dung thay thế khi không có chiến dịch hẹn giờ nào đang chạy.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowSettings(false)}
+              className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+            >
+              Thu gọn ✕
+            </button>
           </div>
 
-          {/* Campaign List */}
-          {loading ? (
-            <div className="rounded-2xl border border-gray-200 p-8 text-center text-xs text-gray-500 dark:border-gray-800">
-              Đang tải danh sách chiến dịch...
-            </div>
-          ) : campaigns.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-gray-300 p-12 text-center dark:border-gray-800">
-              <p className="text-xs text-gray-500">Chưa có chiến dịch Splash nào phù hợp.</p>
-              <button
-                type="button"
-                onClick={openCreateModal}
-                className="mt-3 text-xs font-semibold text-brand hover:underline"
-              >
-                + Bấm vào đây để tạo chiến dịch đầu tiên
-              </button>
-            </div>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {campaigns.map((camp) => (
-                <div
-                  key={camp.id}
-                  className="flex flex-col justify-between overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition hover:shadow-md dark:border-gray-800 dark:bg-gray-900"
+          <div className="grid gap-6 lg:grid-cols-12">
+            {/* Frequency Toggle */}
+            <div className="space-y-3 lg:col-span-7">
+              <label className="block text-xs font-semibold text-gray-900 dark:text-white">
+                Tần suất hiển thị Splash trên Mobile:
+              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label
+                  className={`flex cursor-pointer flex-col rounded-xl border p-3.5 transition ${
+                    configFrequencyMode === 'OncePerDay'
+                      ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/20'
+                      : 'border-gray-200 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800/50'
+                  }`}
                 >
-                  <div>
-                    {/* Media Thumbnail */}
-                    <div className="relative aspect-[9/12] w-full overflow-hidden bg-black">
-                      {camp.mediaType === 'Video' ? (
-                        <video
-                          src={camp.mediaUrl}
-                          poster={camp.thumbnailUrl ?? undefined}
-                          muted
-                          loop
-                          playsInline
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <img
-                          src={camp.mediaUrl}
-                          alt={camp.title}
-                          className="h-full w-full object-cover"
-                        />
-                      )}
-                      <div className="absolute left-2.5 top-2.5 flex gap-1.5">
-                        <span
-                          className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white ${
-                            camp.mediaType === 'Video' ? 'bg-purple-600' : 'bg-blue-600'
-                          }`}
-                        >
-                          {camp.mediaType}
-                        </span>
-                        <span
-                          className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
-                            camp.status === 'Running'
-                              ? 'bg-emerald-500 text-white'
-                              : camp.status === 'Upcoming'
-                              ? 'bg-indigo-500 text-white'
-                              : camp.status === 'Ended'
-                              ? 'bg-gray-500 text-white'
-                              : 'bg-amber-500 text-white'
-                          }`}
-                        >
-                          {camp.status === 'Running'
-                            ? 'Đang chạy'
-                            : camp.status === 'Upcoming'
-                            ? 'Sắp diễn ra'
-                            : camp.status === 'Ended'
-                            ? 'Đã kết thúc'
-                            : 'Tạm dừng'}
-                        </span>
-                      </div>
-                      <div className="absolute bottom-2.5 right-2.5 rounded-md bg-black/70 px-2 py-0.5 text-[10px] text-white backdrop-blur">
-                        ⏱ {camp.durationSeconds}s {camp.allowSkip ? '• Cho phép Skip' : ''}
-                      </div>
-                    </div>
-
-                    {/* Details */}
-                    <div className="p-4 space-y-2">
-                      <h3 className="line-clamp-1 text-sm font-bold text-gray-900 dark:text-white">
-                        {camp.title}
-                      </h3>
-                      <div className="text-[11px] text-gray-500 dark:text-gray-400 space-y-1">
-                        <div>
-                          <strong>Hiệu lực:</strong> {formatDisplayDate(camp.startDate)}
-                        </div>
-                        <div>
-                          <strong>Kết thúc:</strong> {formatDisplayDate(camp.endDate)}
-                        </div>
-                        {camp.actionType !== 'None' && (
-                          <div>
-                            <strong>Hành động khi bấm:</strong> {camp.actionType}
-                          </div>
-                        )}
-                      </div>
-                    </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="frequency"
+                      checked={configFrequencyMode === 'OncePerDay'}
+                      onChange={() => setConfigFrequencyMode('OncePerDay')}
+                      className="text-brand-500"
+                    />
+                    <span className="text-xs font-bold text-gray-900 dark:text-white">
+                      1 lần / ngày (Khuyên dùng)
+                    </span>
                   </div>
+                  <p className="mt-1.5 text-[11px] text-gray-500 leading-relaxed">
+                    Khách hàng chỉ xem Splash ở lần mở app đầu tiên trong ngày. Các lần sau vào thẳng Trang chủ.
+                  </p>
+                </label>
 
-                  {/* Actions */}
-                  <div className="border-t border-gray-100 p-3 flex justify-end gap-2 dark:border-gray-800">
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(camp)}
-                      className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                    >
-                      Chỉnh sửa
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteCampaign(camp.id)}
-                      className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:border-rose-900/50 dark:text-rose-400 dark:hover:bg-rose-950/30"
-                    >
-                      Xóa
-                    </button>
+                <label
+                  className={`flex cursor-pointer flex-col rounded-xl border p-3.5 transition ${
+                    configFrequencyMode === 'EveryLaunch'
+                      ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/20'
+                      : 'border-gray-200 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800/50'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="frequency"
+                      checked={configFrequencyMode === 'EveryLaunch'}
+                      onChange={() => setConfigFrequencyMode('EveryLaunch')}
+                      className="text-brand-500"
+                    />
+                    <span className="text-xs font-bold text-gray-900 dark:text-white">
+                      Mỗi lần mở app
+                    </span>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Tab 2: Config */}
-      {activeTab === 'config' && (
-        <div className="max-w-2xl rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900 space-y-6">
-          <div>
-            <h2 className="text-base font-bold text-gray-900 dark:text-white">
-              Cấu hình Splash mặc định & Tần suất xem
-            </h2>
-            <p className="mt-1 text-xs text-gray-500">
-              Áp dụng cho ứng dụng di động khi không có chiến dịch nào đang hoạt động.
-            </p>
-          </div>
-
-          {/* Frequency Toggle */}
-          <div className="space-y-3">
-            <label className="block text-xs font-semibold text-gray-900 dark:text-white">
-              Tần suất hiển thị Splash trên Mobile:
-            </label>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label
-                className={`flex cursor-pointer flex-col rounded-xl border p-4 transition ${
-                  configFrequencyMode === 'OncePerDay'
-                    ? 'border-brand bg-brand/5 dark:bg-brand/10'
-                    : 'border-gray-200 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800/50'
-                }`}
-              >
-                <div className="flex items-center gap-2">
-                  <input
-                    type="radio"
-                    name="frequency"
-                    checked={configFrequencyMode === 'OncePerDay'}
-                    onChange={() => setConfigFrequencyMode('OncePerDay')}
-                    className="text-brand"
-                  />
-                  <span className="text-xs font-bold text-gray-900 dark:text-white">
-                    1 lần / ngày (Khuyên dùng)
-                  </span>
-                </div>
-                <p className="mt-2 text-[11px] text-gray-500 leading-relaxed">
-                  Khách hàng chỉ xem Splash ở lần mở app đầu tiên trong ngày. Các lần sau vào thẳng Trang chủ để tối ưu tốc độ order nước.
-                </p>
-              </label>
-
-              <label
-                className={`flex cursor-pointer flex-col rounded-xl border p-4 transition ${
-                  configFrequencyMode === 'EveryLaunch'
-                    ? 'border-brand bg-brand/5 dark:bg-brand/10'
-                    : 'border-gray-200 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800/50'
-                }`}
-              >
-                <div className="flex items-center gap-2">
-                  <input
-                    type="radio"
-                    name="frequency"
-                    checked={configFrequencyMode === 'EveryLaunch'}
-                    onChange={() => setConfigFrequencyMode('EveryLaunch')}
-                    className="text-brand"
-                  />
-                  <span className="text-xs font-bold text-gray-900 dark:text-white">
-                    Mỗi lần mở app
-                  </span>
-                </div>
-                <p className="mt-2 text-[11px] text-gray-500 leading-relaxed">
-                  Hiển thị Splash ở mọi lần mở ứng dụng (Cold start). Phù hợp trong các đợt cao điểm chiến dịch lớn (Noel, Tết).
-                </p>
-              </label>
-            </div>
-          </div>
-
-          {/* Default Media */}
-          <div className="space-y-3 pt-2 border-t border-gray-100 dark:border-gray-800">
-            <label className="block text-xs font-semibold text-gray-900 dark:text-white">
-              Media mặc định (Ảnh hoặc Video ngắn):
-            </label>
-            <div className="flex items-center gap-3">
-              <label className="inline-flex cursor-pointer items-center rounded-xl border border-gray-300 bg-white px-4 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
-                <span>{uploadingConfigMedia ? 'Đang tải lên...' : 'Chọn tệp tải lên (MP4/Ảnh)'}</span>
-                <input
-                  type="file"
-                  accept="image/*,video/mp4"
-                  disabled={uploadingConfigMedia || busy}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) void handleConfigMediaUpload(f);
-                  }}
-                  className="sr-only"
-                />
-              </label>
-              <span className="text-[11px] text-gray-500">Tỷ lệ khuyến nghị 9:16</span>
-            </div>
-
-            {configMediaUrl && (
-              <div className="relative aspect-[9/12] w-48 overflow-hidden rounded-xl border border-gray-200 bg-black">
-                {configMediaType === 'Video' ? (
-                  <video
-                    src={configMediaUrl}
-                    controls
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <img
-                    src={configMediaUrl}
-                    alt="Splash mặc định"
-                    className="h-full w-full object-cover"
-                  />
-                )}
+                  <p className="mt-1.5 text-[11px] text-gray-500 leading-relaxed">
+                    Hiển thị Splash ở mọi lần mở ứng dụng. Phù hợp các đợt cao điểm chiến dịch lớn (Noel, Tết).
+                  </p>
+                </label>
               </div>
-            )}
+            </div>
+
+            {/* Default Media */}
+            <div className="space-y-3 lg:col-span-5 lg:border-l lg:border-gray-100 lg:pl-6 dark:lg:border-gray-800">
+              <label className="block text-xs font-semibold text-gray-900 dark:text-white">
+                Media mặc định (khi hết chiến dịch):
+              </label>
+              <div className="flex items-start gap-3">
+                {configMediaUrl && (
+                  <div className="relative aspect-[9/12] w-20 shrink-0 overflow-hidden rounded-lg border border-gray-200 bg-black">
+                    {configMediaType === 'Video' ? (
+                      <video
+                        src={configMediaUrl}
+                        muted
+                        playsInline
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <img
+                        src={configMediaUrl}
+                        alt="Splash mặc định"
+                        className="h-full w-full object-cover"
+                      />
+                    )}
+                  </div>
+                )}
+                <div className="space-y-2">
+                  <label className="inline-flex cursor-pointer items-center rounded-xl border border-gray-300 bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
+                    <span>{uploadingConfigMedia ? 'Đang tải lên...' : 'Chọn tệp (MP4/Ảnh)'}</span>
+                    <input
+                      type="file"
+                      accept="image/*,video/mp4"
+                      disabled={uploadingConfigMedia || busy}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleConfigMediaUpload(f);
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+                  <p className="text-[11px] text-gray-500">Tỷ lệ khuyến nghị 9:16 (MP4 ≤ 10MB)</p>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div className="pt-4 border-t border-gray-100 dark:border-gray-800 flex justify-end">
+          <div className="flex justify-end border-t border-gray-100 pt-3 dark:border-gray-800">
             <button
               type="button"
               onClick={handleSaveConfig}
               disabled={busy}
-              className="rounded-xl bg-brand px-6 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-brand/90"
+              className="rounded-xl bg-brand-500 px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand-600"
             >
-              Lưu cấu hình mặc định
+              Lưu cấu hình
             </button>
           </div>
         </div>
       )}
+
+      {/* Main Section: Chiến dịch Splash (Hẹn giờ) */}
+      <div className="space-y-4">
+        {/* Filters */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-gray-500">Trạng thái:</span>
+          {['all', 'running', 'upcoming', 'ended', 'inactive'].map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStatusFilter(st)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize transition-colors ${
+                statusFilter === st
+                  ? 'bg-brand-500 text-white'
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300'
+              }`}
+            >
+              {st === 'all'
+                ? 'Tất cả'
+                : st === 'running'
+                ? 'Đang chạy'
+                : st === 'upcoming'
+                ? 'Sắp tới'
+                : st === 'ended'
+                ? 'Đã kết thúc'
+                : 'Tạm dừng'}
+            </button>
+          ))}
+        </div>
+
+        {/* Campaign List */}
+        {loading ? (
+          <div className="rounded-2xl border border-gray-200 p-8 text-center text-xs text-gray-500 dark:border-gray-800">
+            Đang tải danh sách chiến dịch...
+          </div>
+        ) : campaigns.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-gray-300 p-12 text-center dark:border-gray-800">
+            <p className="text-xs text-gray-500">Chưa có chiến dịch Splash nào phù hợp.</p>
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="mt-3 text-xs font-semibold text-brand-500 hover:underline"
+            >
+              + Bấm vào đây để tạo chiến dịch đầu tiên
+            </button>
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {campaigns.map((camp) => (
+              <div
+                key={camp.id}
+                className="flex flex-col justify-between overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition hover:shadow-md dark:border-gray-800 dark:bg-gray-900"
+              >
+                <div>
+                  {/* Media Thumbnail */}
+                  <div className="relative aspect-[9/12] w-full overflow-hidden bg-black">
+                    {camp.mediaType === 'Video' ? (
+                      <video
+                        src={camp.mediaUrl}
+                        poster={camp.thumbnailUrl ?? undefined}
+                        muted
+                        loop
+                        playsInline
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <img
+                        src={camp.mediaUrl}
+                        alt={camp.title}
+                        className="h-full w-full object-cover"
+                      />
+                    )}
+                    <div className="absolute left-2.5 top-2.5 flex gap-1.5">
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white ${
+                          camp.mediaType === 'Video' ? 'bg-purple-600' : 'bg-blue-600'
+                        }`}
+                      >
+                        {camp.mediaType}
+                      </span>
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                          camp.status === 'Running'
+                            ? 'bg-emerald-500 text-white'
+                            : camp.status === 'Upcoming'
+                            ? 'bg-indigo-500 text-white'
+                            : camp.status === 'Ended'
+                            ? 'bg-gray-500 text-white'
+                            : 'bg-amber-500 text-white'
+                        }`}
+                      >
+                        {camp.status === 'Running'
+                          ? 'Đang chạy'
+                          : camp.status === 'Upcoming'
+                          ? 'Sắp diễn ra'
+                          : camp.status === 'Ended'
+                          ? 'Đã kết thúc'
+                          : 'Tạm dừng'}
+                      </span>
+                    </div>
+                    <div className="absolute bottom-2.5 right-2.5 rounded-md bg-black/70 px-2 py-0.5 text-[10px] text-white backdrop-blur">
+                      ⏱ {camp.durationSeconds}s {camp.allowSkip ? '• Cho phép Skip' : ''}
+                    </div>
+                  </div>
+
+                  {/* Details */}
+                  <div className="p-4 space-y-2">
+                    <h3 className="line-clamp-1 text-sm font-bold text-gray-900 dark:text-white">
+                      {camp.title}
+                    </h3>
+                    <div className="text-[11px] text-gray-500 dark:text-gray-400 space-y-1">
+                      <div>
+                        <strong>Hiệu lực:</strong> {formatDisplayDate(camp.startDate)}
+                      </div>
+                      <div>
+                        <strong>Kết thúc:</strong> {formatDisplayDate(camp.endDate)}
+                      </div>
+                      {camp.actionType !== 'None' && (
+                        <div>
+                          <strong>Hành động khi bấm:</strong> {camp.actionType}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Actions */}
+                <div className="border-t border-gray-100 p-3 flex justify-end gap-2 dark:border-gray-800">
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(camp)}
+                    className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                  >
+                    Chỉnh sửa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCampaign(camp.id)}
+                    className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:border-rose-900/50 dark:text-rose-400 dark:hover:bg-rose-950/30"
+                  >
+                    Xóa
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Modal Tạo/Sửa Chiến dịch */}
       {modalOpen && (
@@ -790,7 +783,7 @@ export default function SplashCampaignPage() {
                       type="checkbox"
                       checked={formAllowSkip}
                       onChange={(e) => setFormAllowSkip(e.target.checked)}
-                      className="rounded text-brand"
+                      className="rounded text-brand-500"
                     />
                     <span className="font-semibold text-gray-700 dark:text-gray-300">
                       Cho phép bấm Bỏ qua (Skip)
@@ -899,7 +892,7 @@ export default function SplashCampaignPage() {
                 type="button"
                 onClick={handleSaveCampaign}
                 disabled={busy}
-                className="rounded-xl bg-brand px-6 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand/90"
+                className="rounded-xl bg-brand-500 px-6 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand-600"
               >
                 {editingCampaign ? 'Cập nhật' : 'Tạo chiến dịch'}
               </button>

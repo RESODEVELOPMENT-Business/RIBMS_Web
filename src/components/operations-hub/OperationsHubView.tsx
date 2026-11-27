@@ -1,20 +1,36 @@
 'use client';
 
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { toast } from 'sonner';
 import {
-  getOperationsHubBrief,
-  getOperationsHubFindings,
-  getOperationsHubEvidence,
+  AlertIcon,
+  ArrowRightIcon,
+  BoltIcon,
+  BoxCubeIcon,
+  CalenderIcon,
+  ChatIcon,
+  CheckCircleIcon,
+  CloseLineIcon,
+  DocsIcon,
+  DollarLineIcon,
+  GridIcon,
+  GroupIcon,
+  PaperPlaneIcon,
+  PieChartIcon,
+  ShootingStarIcon,
+  TaskIcon,
+  TimeIcon,
+} from '@/icons';
+import {
   askHermesOperationsHub,
-  getOperationsHubScheduleDraft,
-  getCustomerRetentionCohort,
-  submitAssistantFeedback,
-  OperationsHubFinding,
-  OperationsHubEvidence,
-  WorkforceScheduleDraftData,
   CustomerRetentionCohortData,
-  HermesChatMetrics
+  getCustomerRetentionCohort,
+  getOperationsHubBrief,
+  getOperationsHubScheduleDraft,
+  HermesChatMetrics,
+  submitAssistantFeedback,
+  WorkforceScheduleDraftData,
 } from '@/services/salesDashboard';
 import { getStores } from '@/services/stores';
 
@@ -33,17 +49,35 @@ interface ChatMessage {
   feedbackStatus?: 'positive' | 'negative';
 }
 
+interface BriefSummary {
+  totalStoresInScope: number;
+  storesWithAnomalies: number;
+  totalCostVarianceAmount: number;
+  incompleteShiftCount: number;
+  aiExecutiveSummary?: string;
+}
+
 const formatVND = (value: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
 
-function formatBold(text: string) {
-  return text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+function renderInlineBold(text: string): React.ReactNode[] {
+  const parts = text.split(/(\*\*.*?\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-gray-900 dark:text-white">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
 }
 
 function MarkdownContent({ content }: { content: string }) {
   const lines = content.split('\n');
   return (
-    <div className="space-y-2 text-sm leading-relaxed text-gray-800 dark:text-gray-200">
+    <div className="space-y-2 text-sm leading-relaxed text-gray-700 dark:text-gray-200">
       {lines.map((line, idx) => {
         const trimmed = line.trim();
         if (!trimmed) {
@@ -51,34 +85,115 @@ function MarkdownContent({ content }: { content: string }) {
         }
         if (trimmed.startsWith('### ')) {
           return (
-            <h3 key={idx} className="text-base font-bold text-gray-900 dark:text-white mt-3 mb-1 border-b pb-1 dark:border-gray-700">
-              {trimmed.replace('### ', '')}
+            <h3
+              key={idx}
+              className="mt-3 mb-1 border-b border-gray-200 pb-1.5 text-sm font-semibold text-gray-900 dark:border-gray-700 dark:text-white"
+            >
+              {trimmed.slice(4)}
             </h3>
           );
         }
         if (trimmed.startsWith('#### ')) {
           return (
-            <h4 key={idx} className="text-sm font-semibold text-blue-700 dark:text-blue-300 mt-2 mb-0.5">
-              {trimmed.replace('#### ', '')}
+            <h4
+              key={idx}
+              className="mt-2 mb-0.5 text-xs font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-400"
+            >
+              {trimmed.slice(5)}
             </h4>
           );
         }
         if (trimmed.startsWith('- ') || trimmed.startsWith('+ ') || trimmed.startsWith('* ')) {
-          const bullet = trimmed.substring(2);
           return (
-            <div key={idx} className="flex items-start gap-2 pl-2">
-              <span className="text-blue-500 font-bold">•</span>
-              <span dangerouslySetInnerHTML={{ __html: formatBold(bullet) }} />
+            <div key={idx} className="flex items-start gap-2 pl-1">
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />
+              <span>{renderInlineBold(trimmed.slice(2))}</span>
             </div>
           );
         }
         if (trimmed.startsWith('```')) {
           return null;
         }
-        return <p key={idx} dangerouslySetInnerHTML={{ __html: formatBold(trimmed) }} />;
+        return <p key={idx}>{renderInlineBold(trimmed)}</p>;
       })}
     </div>
   );
+}
+
+const INITIAL_HERMES_MESSAGE = `### Xin chào CEO, tôi là Hermes AI Operations Copilot
+Tôi kết nối trực tiếp dữ liệu vận hành theo thời gian thực từ 3 phân hệ:
+- **Bán hàng & Order (RIBMS)**: Doanh thu, sản lượng đơn theo khung giờ trong ngày.
+- **Hàng hóa & Định mức (StoreManager)**: Phiếu nhập hàng, lệnh xuất tiêu hao nguyên liệu và sai lệch BOM.
+- **Chấm công & Nhân sự (Workforce)**: Giờ công thực tế, ca thiếu checkout và dự thảo xếp ca theo lưu lượng khách.
+
+Chọn nhanh một kịch bản phân tích ở cột bên phải hoặc đặt câu hỏi trực tiếp bên dưới.`;
+
+const EXECUTIVE_SAMPLE_QUESTIONS = [
+  'Hôm nay cửa hàng nào có doanh thu giảm mạnh nhất so với cùng thứ tuần trước?',
+  'Phân tích cửa hàng nào có tỷ lệ chi phí nguyên liệu vượt 30% trong 7 ngày qua.',
+  'Những khung giờ nào đang có chi phí nhân sự cao so với doanh thu?',
+  'Khách thành viên Passion nào có nguy cơ không quay lại trong 30 ngày tới?',
+  'Dự báo lượng Robusta cần cung cấp cho các cửa hàng trong 7 ngày tiếp theo.',
+];
+
+type QuickIconKey = 'revenue' | 'inventory' | 'shift' | 'retention' | 'forecast' | 'schedule' | 'bom';
+
+const QUICK_PROMPTS: Array<{ key: QuickIconKey; label: string; prompt: string }> = [
+  {
+    key: 'revenue',
+    label: 'Doanh thu giảm so với tuần trước',
+    prompt: 'Hôm nay cửa hàng nào có doanh thu giảm mạnh nhất so với cùng thứ tuần trước?',
+  },
+  {
+    key: 'bom',
+    label: 'Cost nguyên liệu vượt 30%',
+    prompt: 'Phân tích cửa hàng nào có tỷ lệ chi phí nguyên liệu vượt 30% trong 7 ngày qua.',
+  },
+  {
+    key: 'shift',
+    label: 'Khung giờ chi phí nhân sự cao',
+    prompt: 'Những khung giờ nào đang có chi phí nhân sự cao so với doanh thu?',
+  },
+  {
+    key: 'retention',
+    label: 'Thành viên nguy cơ không quay lại',
+    prompt: 'Khách thành viên Passion nào có nguy cơ không quay lại trong 30 ngày tới?',
+  },
+  {
+    key: 'forecast',
+    label: 'Dự báo lượng Robusta 7 ngày',
+    prompt: 'Dự báo lượng Robusta cần cung cấp cho các cửa hàng trong 7 ngày tiếp theo.',
+  },
+  {
+    key: 'schedule',
+    label: 'Gợi ý xếp ca sáng / tối',
+    prompt: 'Phân tích lượng order theo từng khung giờ trong ngày và gợi ý lịch xếp ca trực sáng tối',
+  },
+  {
+    key: 'inventory',
+    label: 'Hàng nhập & lệnh tiêu hao',
+    prompt: 'Thống kê lượng hàng hóa: Cửa hàng nào nhập xuống bao nhiêu và dùng bao nhiêu lệnh xuất tiêu hao?',
+  },
+];
+
+function QuickPromptIcon({ iconKey }: { iconKey: QuickIconKey }) {
+  const cls = 'h-4 w-4 shrink-0 text-gray-500 group-hover:text-brand-600 dark:text-gray-400 dark:group-hover:text-brand-400';
+  switch (iconKey) {
+    case 'revenue':
+      return <PieChartIcon className={cls} />;
+    case 'bom':
+      return <AlertIcon className={cls} />;
+    case 'shift':
+      return <TimeIcon className={cls} />;
+    case 'retention':
+      return <ShootingStarIcon className={cls} />;
+    case 'forecast':
+      return <BoltIcon className={cls} />;
+    case 'schedule':
+      return <GroupIcon className={cls} />;
+    case 'inventory':
+      return <BoxCubeIcon className={cls} />;
+  }
 }
 
 export default function OperationsHubView({ initialStoreId, brandMode = true }: OperationsHubViewProps) {
@@ -88,75 +203,59 @@ export default function OperationsHubView({ initialStoreId, brandMode = true }: 
     return d.toISOString().split('T')[0];
   });
   const [selectedStoreId, setSelectedStoreId] = useState<number | undefined>(initialStoreId);
-
-  // Store options for dropdown
   const [storeOptions, setStoreOptions] = useState<Array<{ id: number; name: string }>>([]);
 
-  // Briefing state
-  const [brief, setBrief] = useState<{
-    totalStoresInScope: number;
-    storesWithAnomalies: number;
-    totalCostVarianceAmount: number;
-    incompleteShiftCount: number;
-    aiExecutiveSummary?: string;
-  } | null>(null);
-
-  // Active Main Tab
+  const [brief, setBrief] = useState<BriefSummary | null>(null);
+  const [briefLoading, setBriefLoading] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<'assistant' | 'schedule-draft' | 'crm-retention'>('assistant');
 
-  // Schedule Draft state
   const [draftData, setDraftData] = useState<WorkforceScheduleDraftData | null>(null);
   const [draftLoading, setDraftLoading] = useState<boolean>(false);
   const [draftDateFrom, setDraftDateFrom] = useState<string>('');
   const [draftDateTo, setDraftDateTo] = useState<string>('');
 
-  // CRM Retention Cohort state
   const [cohortData, setCohortData] = useState<CustomerRetentionCohortData | null>(null);
   const [cohortLoading, setCohortLoading] = useState<boolean>(false);
   const [inactivityDays, setInactivityDays] = useState<number>(21);
 
-  // Chatbot State
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
+  const [showPromptRail, setShowPromptRail] = useState<boolean>(true);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => [
     {
       id: 'welcome',
       sender: 'hermes',
-      text: `### 🤖 Xin Chào CEO! Tôi là Hermes AI Operations Copilot
-Tôi là trợ lý giám sát & điều hành chuỗi F&B toàn diện của bạn, được kết nối trực tiếp với 3 hệ thống thời gian thực:
-- 📈 **Bán Hàng & Order (RIBMS)**: Doanh thu, số lượng đơn theo khung giờ sáng/trưa/chiều/tối.
-- 📦 **Hàng Hóa (StoreManager)**: Cửa hàng nhập bao nhiêu phiếu hàng và tạo bao nhiêu lệnh xuất kho tiêu hao nguyên liệu theo định mức.
-- 👥 **Chấm Công (Workforce)**: Giờ công thực tế, rà soát ca quên checkout và tự động gợi ý lịch xếp ca thông minh theo lượng khách.
-
-Hãy nhập bất kỳ câu hỏi nào hoặc bấm chọn câu hỏi gợi ý bên dưới để nắm bắt tình hình chuỗi ngay lập tức!`,
+      text: INITIAL_HERMES_MESSAGE,
       timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
       suggestedQuestions: [
         'Báo cáo tổng quan doanh thu & lượng đơn hôm nay',
         'Phân tích lượng order theo khung giờ và gợi ý xếp ca sáng/tối',
         'Cửa hàng nào nhập bao nhiêu hàng và dùng bao nhiêu lệnh?',
-        'Kiểm tra các ca chấm công thiếu checkout & giờ công'
-      ]
-    }
+        'Kiểm tra các ca chấm công thiếu checkout & giờ công',
+      ],
+    },
   ]);
   const [chatInput, setChatInput] = useState<string>('');
   const [chatLoading, setChatLoading] = useState<boolean>(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
   useEffect(() => {
-    scrollToBottom();
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatMessages, chatLoading]);
 
-  // Load store list
   useEffect(() => {
     async function loadStores() {
       try {
-        const res = await getStores(1, 100);
+        const res = await getStores(1, 200);
         const list = res?.data?.items || res?.data || res?.items || [];
         if (Array.isArray(list)) {
-          setStoreOptions(list.map((s: any) => ({ id: s.id || s.Id, name: s.name || s.Name })));
+          setStoreOptions(
+            list
+              .map((s: Record<string, unknown>) => ({
+                id: Number(s.id ?? s.Id ?? s.storeId ?? 0),
+                name: String(s.name ?? s.Name ?? s.storeName ?? ''),
+              }))
+              .filter((s) => s.id > 0 && s.name.length > 0),
+          );
         }
       } catch (e) {
         console.error('Failed to load stores', e);
@@ -165,24 +264,25 @@ Hãy nhập bất kỳ câu hỏi nào hoặc bấm chọn câu hỏi gợi ý b
     void loadStores();
   }, []);
 
-  // Fetch Hub Data
-  const fetchHubData = async () => {
+  const fetchHubData = useCallback(async () => {
+    setBriefLoading(true);
     try {
       const briefRes = await getOperationsHubBrief(selectedStoreId, period);
       if (briefRes?.data) {
         setBrief(briefRes.data);
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to fetch hub brief', err);
+    } finally {
+      setBriefLoading(false);
     }
-  };
+  }, [selectedStoreId, period]);
 
   useEffect(() => {
     void fetchHubData();
-  }, [period, selectedStoreId]);
+  }, [fetchHubData]);
 
-  // Schedule Draft fetch
-  const fetchScheduleDraft = async () => {
+  const fetchScheduleDraft = useCallback(async () => {
     setDraftLoading(true);
     try {
       const storeId = selectedStoreId || (storeOptions.length > 0 ? storeOptions[0].id : undefined);
@@ -190,27 +290,28 @@ Hãy nhập bất kỳ câu hỏi nào hoặc bấm chọn câu hỏi gợi ý b
       if (res?.data) {
         setDraftData(res.data);
       }
-    } catch (err: any) {
-      toast.error('Không thể tải dự thảo xếp ca: ' + (err?.message || 'Lỗi kết nối'));
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Lỗi kết nối';
+      toast.error(`Không thể tải dự thảo xếp ca: ${msg}`);
     } finally {
       setDraftLoading(false);
     }
-  };
+  }, [selectedStoreId, storeOptions, draftDateFrom, draftDateTo]);
 
-  // Retention Cohort fetch
-  const fetchRetentionCohort = async () => {
+  const fetchRetentionCohort = useCallback(async () => {
     setCohortLoading(true);
     try {
       const res = await getCustomerRetentionCohort(selectedStoreId, inactivityDays, period);
       if (res?.data) {
         setCohortData(res.data);
       }
-    } catch (err: any) {
-      toast.error('Không thể tải tập khách hàng CRM: ' + (err?.message || 'Lỗi kết nối'));
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Lỗi kết nối';
+      toast.error(`Không thể tải tập khách hàng CRM: ${msg}`);
     } finally {
       setCohortLoading(false);
     }
-  };
+  }, [selectedStoreId, inactivityDays, period]);
 
   useEffect(() => {
     if (activeTab === 'schedule-draft') {
@@ -218,9 +319,8 @@ Hãy nhập bất kỳ câu hỏi nào hoặc bấm chọn câu hỏi gợi ý b
     } else if (activeTab === 'crm-retention') {
       void fetchRetentionCohort();
     }
-  }, [activeTab, selectedStoreId, inactivityDays, period]);
+  }, [activeTab, fetchScheduleDraft, fetchRetentionCohort]);
 
-  // Send message to Hermes AI
   const handleSendChat = async (questionText?: string) => {
     const q = (questionText || chatInput).trim();
     if (!q || chatLoading) return;
@@ -229,7 +329,7 @@ Hãy nhập bất kỳ câu hỏi nào hoặc bấm chọn câu hỏi gợi ý b
       id: Date.now().toString(),
       sender: 'user',
       text: q,
-      timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+      timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
     };
 
     setChatMessages((prev) => [...prev, userMsg]);
@@ -240,7 +340,7 @@ Hãy nhập bất kỳ câu hỏi nào hoặc bấm chọn câu hỏi gợi ý b
       const res = await askHermesOperationsHub({
         question: q,
         storeId: selectedStoreId,
-        period
+        period,
       });
 
       const data = res?.data;
@@ -250,120 +350,83 @@ Hãy nhập bất kỳ câu hỏi nào hoặc bấm chọn câu hỏi gợi ý b
       const hermesMsg: ChatMessage = {
         id: (Date.now() + 1).toString(),
         sender: 'hermes',
-        text: data?.answer || 'Đã ghi nhận yêu cầu của CEO.',
+        text: data?.answer || 'Đã ghi nhận yêu cầu phân tích.',
         suggestedQuestions: data?.suggestedQuestions || [],
         metrics: data?.metrics,
-        timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+        timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
       };
       setChatMessages((prev) => [...prev, hermesMsg]);
-    } catch (err: any) {
-      toast.error('Lỗi kết nối với Hermes AI: ' + (err?.message || 'Lỗi'));
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Lỗi kết nối';
+      toast.error(`Lỗi kết nối với Hermes AI: ${msg}`);
     } finally {
       setChatLoading(false);
     }
   };
 
-  // Feedback self-learning
   const handleFeedback = async (msgId: string, q: string, isPositive: boolean) => {
     try {
       await submitAssistantFeedback({
         messageId: msgId,
         question: q,
-        isPositive
+        isPositive,
       });
       setChatMessages((prev) =>
-        prev.map((m) => (m.id === msgId ? { ...m, feedbackStatus: isPositive ? 'positive' : 'negative' } : m))
+        prev.map((m) => (m.id === msgId ? { ...m, feedbackStatus: isPositive ? 'positive' : 'negative' } : m)),
       );
       toast.success(
         isPositive
-          ? 'Cảm ơn CEO! Đã lưu đánh giá tích cực vào bộ nhớ học tập của Hermes AI.'
-          : 'Đã lưu phản hồi! Hermes AI sẽ tự động điều chỉnh thuật toán cho các câu hỏi sau.'
+          ? 'Đã lưu đánh giá hữu ích vào bộ nhớ Hermes AI.'
+          : 'Đã ghi nhận góp ý để hiệu chỉnh phản hồi sau.',
       );
     } catch {
       toast.error('Không thể gửi phản hồi.');
     }
   };
 
-  const [showSampleBoard, setShowSampleBoard] = useState<boolean>(true);
-
-  const executiveSampleQuestions = [
-    'Hôm nay cửa hàng nào có doanh thu giảm mạnh nhất so với cùng thứ tuần trước?',
-    'Phân tích cửa hàng nào có tỷ lệ chi phí nguyên liệu vượt 30% trong 7 ngày qua.',
-    'Những khung giờ nào đang có chi phí nhân sự cao so với doanh thu?',
-    'Khách thành viên Passion nào có nguy cơ không quay lại trong 30 ngày tới?',
-    'Dự báo lượng Robusta cần cung cấp cho các cửa hàng trong 7 ngày tiếp theo.'
-  ];
-
-  const quickPrompts = [
-    {
-      icon: '📉',
-      label: 'Doanh thu giảm so với tuần trước',
-      prompt: 'Hôm nay cửa hàng nào có doanh thu giảm mạnh nhất so với cùng thứ tuần trước?'
-    },
-    {
-      icon: '🧪',
-      label: 'Cost nguyên liệu vượt 30%',
-      prompt: 'Phân tích cửa hàng nào có tỷ lệ chi phí nguyên liệu vượt 30% trong 7 ngày qua.'
-    },
-    {
-      icon: '⏱️',
-      label: 'Khung giờ chi phí nhân sự cao',
-      prompt: 'Những khung giờ nào đang có chi phí nhân sự cao so với doanh thu?'
-    },
-    {
-      icon: '🎯',
-      label: 'Thành viên nguy cơ không quay lại',
-      prompt: 'Khách thành viên Passion nào có nguy cơ không quay lại trong 30 ngày tới?'
-    },
-    {
-      icon: '☕',
-      label: 'Dự báo lượng Robusta 7 ngày',
-      prompt: 'Dự báo lượng Robusta cần cung cấp cho các cửa hàng trong 7 ngày tiếp theo.'
-    },
-    {
-      icon: '👥',
-      label: 'Gợi ý xếp ca sáng / tối',
-      prompt: 'Phân tích lượng order theo từng khung giờ trong ngày và gợi ý lịch xếp ca trực sáng tối'
-    },
-    {
-      icon: '📦',
-      label: 'Hàng nhập & lệnh tiêu hao',
-      prompt: 'Thống kê lượng hàng hóa: Cửa hàng nào nhập xuống bao nhiêu và dùng bao nhiêu lệnh xuất tiêu hao?'
-    }
-  ];
+  const anomalyCount = brief?.storesWithAnomalies ?? 0;
+  const incompleteShifts = brief?.incompleteShiftCount ?? 0;
 
   return (
-    <div className="space-y-6">
-      {/* Top Header & Executive Filters */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b pb-4 dark:border-gray-800">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white flex items-center gap-2">
-              <span>UNI AI Operations Hub</span>
-              <span className="rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 px-2.5 py-0.5 text-xs font-semibold text-white shadow-sm">
-                Hermes Chain Copilot v2.0
-              </span>
+    <div className="mx-auto max-w-[1400px] space-y-6">
+      {/* Executive Header & Scope Controls */}
+      <header className="flex flex-col gap-4 border-b border-gray-200 pb-5 dark:border-gray-800 lg:flex-row lg:items-end lg:justify-between">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">
+              UNI AI Operations Hub
             </h1>
-            <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700 dark:bg-green-950 dark:text-green-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-green-500 animate-pulse"></span>
-              Live Connected
+            <span className="inline-flex items-center rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700 dark:bg-brand-950/60 dark:text-brand-300">
+              Hermes Copilot v2.0
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              Trực tuyến
             </span>
           </div>
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Trợ lý Vận hành & Phân tích Trực tiếp cho CEO: Bán hàng (RIBMS) • Hàng Hóa (StoreManager) • Chấm Công (Workforce)
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Trung tâm điều hành hợp nhất dữ liệu Bán hàng (RIBMS), Hàng hóa (StoreManager) và Chấm công (Workforce).
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-end gap-3">
           {brandMode && (
-            <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">Phạm vi Cửa hàng</label>
+            <div className="min-w-[210px]">
+              <label
+                htmlFor="ops-hub-store-select"
+                className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
+              >
+                Phạm vi cửa hàng
+              </label>
               <select
+                id="ops-hub-store-select"
                 value={selectedStoreId || ''}
                 onChange={(e) => setSelectedStoreId(e.target.value ? Number(e.target.value) : undefined)}
-                className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
               >
-                <option value="">Tất cả ({brief?.totalStoresInScope ?? storeOptions.length} cửa hàng thương hiệu)</option>
+                <option value="">
+                  Tất cả ({brief?.totalStoresInScope ?? storeOptions.length} cửa hàng thương hiệu)
+                </option>
                 {storeOptions.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -374,650 +437,760 @@ Hãy nhập bất kỳ câu hỏi nào hoặc bấm chọn câu hỏi gợi ý b
           )}
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Kỳ Đối Soát</label>
+            <label
+              htmlFor="ops-hub-period-input"
+              className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
+            >
+              Kỳ đối soát
+            </label>
             <input
+              id="ops-hub-period-input"
               type="date"
               value={period}
               onChange={(e) => setPeriod(e.target.value)}
-              className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+              className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
             />
           </div>
 
           <button
+            type="button"
             onClick={() => void fetchHubData()}
-            className="mt-5 rounded-lg bg-gray-100 hover:bg-gray-200 px-3 py-1.5 text-sm font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+            disabled={briefLoading}
+            className="inline-flex h-[38px] items-center gap-2 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-800 transition hover:bg-gray-50 active:scale-[0.98] disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700"
           >
-            Đồng bộ
+            <BoltIcon className="h-4 w-4 text-brand-500" />
+            <span>{briefLoading ? 'Đang đồng bộ...' : 'Đồng bộ'}</span>
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Top 4 Executive KPI Badges */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-          <div className="text-xs font-semibold uppercase tracking-wider text-gray-500 flex items-center justify-between">
-            <span>Cửa hàng trong thương hiệu</span>
-            <span>🏪</span>
-          </div>
-          <div className="mt-2 text-2xl font-bold text-gray-900 dark:text-white">
-            {brief?.totalStoresInScope ?? storeOptions.length} cửa hàng
-          </div>
-          <div className="mt-1 text-xs text-gray-500">Phân quyền tự động theo thương hiệu</div>
+      {/* Top 4 Operational KPI Cards */}
+      {briefLoading && !brief ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[1, 2, 3, 4].map((n) => (
+            <div key={n} className="h-28 animate-pulse rounded-xl border border-gray-200 bg-gray-100 dark:border-gray-800 dark:bg-gray-800/60" />
+          ))}
         </div>
-
-        <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-5 shadow-sm dark:border-blue-900/50 dark:bg-blue-950/20">
-          <div className="text-xs font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400 flex items-center justify-between">
-            <span>Hàng hóa & Lệnh xuất nhập</span>
-            <span>📦</span>
-          </div>
-          <div className="mt-2 text-2xl font-bold text-blue-900 dark:text-blue-200">
-            Đã đối soát
-          </div>
-          <div className="mt-1 text-xs text-blue-600 dark:text-blue-400">Tự động kết nối kho & định mức BOM</div>
-        </div>
-
-        <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-5 shadow-sm dark:border-amber-900/50 dark:bg-amber-950/20">
-          <div className="text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center justify-between">
-            <span>Chấm công thiếu checkout</span>
-            <span>⏱️</span>
-          </div>
-          <div className="mt-2 text-2xl font-bold text-amber-800 dark:text-amber-200">
-            {brief?.incompleteShiftCount ?? 0} ca
-          </div>
-          <div className="mt-1 text-xs text-amber-600 dark:text-amber-400">
-            {brief?.incompleteShiftCount ? 'Cần nhắc quản lý ca hoàn tất' : 'Dữ liệu chấm công đồng bộ'}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-purple-200 bg-purple-50/50 p-5 shadow-sm dark:border-purple-900/50 dark:bg-purple-950/20">
-          <div className="text-xs font-semibold uppercase tracking-wider text-purple-700 dark:text-purple-400 flex items-center justify-between">
-            <span>Định biên & Xếp ca</span>
-            <span>👥</span>
-          </div>
-          <div className="mt-2 text-2xl font-bold text-purple-900 dark:text-purple-200">
-            AI Tối Ưu
-          </div>
-          <div className="mt-1 text-xs text-purple-600 dark:text-purple-400">Gợi ý 2-3 NV ca sáng / 1 NV ca tối</div>
-        </div>
-      </div>
-
-      {/* Navigation Tabs */}
-      <div className="flex border-b border-gray-200 dark:border-gray-800">
-        <button
-          onClick={() => setActiveTab('assistant')}
-          className={`py-3 px-6 text-sm font-semibold border-b-2 transition-colors flex items-center gap-2 ${
-            activeTab === 'assistant'
-              ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400'
-              : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
-          }`}
-        >
-          <span>🤖</span>
-          <span>Trợ lý Điều hành AI (CEO Copilot)</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('schedule-draft')}
-          className={`py-3 px-6 text-sm font-semibold border-b-2 transition-colors flex items-center gap-2 ${
-            activeTab === 'schedule-draft'
-              ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400'
-              : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
-          }`}
-        >
-          <span>👥</span>
-          <span>Dự thảo xếp ca tuần tới (Workforce Draft)</span>
-          {draftData && draftData.totalUnderstaffedSlots > 0 && (
-            <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700 dark:bg-red-900/50 dark:text-red-300">
-              Thiếu {draftData.totalUnderstaffedSlots} ca
-            </span>
-          )}
-        </button>
-        <button
-          onClick={() => setActiveTab('crm-retention')}
-          className={`py-3 px-6 text-sm font-semibold border-b-2 transition-colors flex items-center gap-2 ${
-            activeTab === 'crm-retention'
-              ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400'
-              : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
-          }`}
-        >
-          <span>🎯</span>
-          <span>Giữ chân Khách & CRM (Retention Cohort)</span>
-        </button>
-      </div>
-
-      {/* TAB 1: Main AI Executive Assistant Chatbot */}
-      {activeTab === 'assistant' && (
-        <div className="rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900 flex flex-col h-[750px]">
-          {/* Chatbot Header */}
-          <div className="border-b border-gray-200 px-6 py-4 dark:border-gray-800 flex items-center justify-between bg-gray-50/50 dark:bg-gray-800/40 rounded-t-xl">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 text-white shadow-md text-lg font-bold">
-                ⚡
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="font-semibold text-gray-900 dark:text-white">
-                    Hermes AI Executive Operations Assistant
-                  </h3>
-                  <span className="rounded-md bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-900/50 dark:text-blue-300 uppercase">
-                    CEO Copilot
-                  </span>
-                </div>
-                <p className="text-xs text-gray-500">
-                  Nắm toàn bộ doanh thu, order, phân bổ giờ cao điểm, phiếu nhập kho, lệnh xuất và ca chấm công
-                </p>
-              </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
+            <div className="flex items-center justify-between text-xs font-medium text-gray-500 dark:text-gray-400">
+              <span>Cửa hàng trong phạm vi</span>
+              <GridIcon className="h-4 w-4 text-gray-400" />
             </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setShowSampleBoard((prev) => !prev)}
-                className="text-xs text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 font-medium bg-blue-50 dark:bg-blue-950/50 px-2.5 py-1 rounded-md border border-blue-200/50 dark:border-blue-800/50 transition cursor-pointer"
-              >
-                <span>📋</span>
-                <span>{showSampleBoard ? 'Ẩn câu hỏi mẫu' : 'Hiện câu hỏi mẫu UNI AI'}</span>
-              </button>
-              <button
-                onClick={() => {
-                  setChatMessages([chatMessages[0]]);
-                  setShowSampleBoard(true);
-                  toast.success('Đã làm mới phiên hội thoại với Hermes AI.');
-                }}
-                className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 flex items-center gap-1"
-              >
-                🔄 Xóa lịch sử
-              </button>
+            <div className="mt-2.5 text-2xl font-bold tracking-tight text-gray-900 dark:text-white">
+              {brief?.totalStoresInScope ?? storeOptions.length} cửa hàng
             </div>
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              {selectedStoreId ? 'Đang lọc theo 1 cửa hàng' : 'Phân quyền tự động theo thương hiệu'}
+            </p>
           </div>
 
-          {/* Quick-Prompt Question Chips for CEO */}
-          <div className="px-6 py-3 border-b border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 flex items-center gap-2 overflow-x-auto scrollbar-none">
-            <span className="text-xs font-medium text-gray-400 shrink-0">Gợi ý cho CEO:</span>
-            {quickPrompts.map((item, idx) => (
-              <button
-                key={idx}
-                onClick={() => void handleSendChat(item.prompt)}
-                disabled={chatLoading}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-blue-50/80 hover:bg-blue-100 px-3 py-1 text-xs font-medium text-blue-700 transition dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-900/60 shrink-0 border border-blue-200/50 dark:border-blue-800/50 cursor-pointer"
-              >
-                <span>{item.icon}</span>
-                <span>{item.label}</span>
-              </button>
-            ))}
+          <div
+            className={`rounded-xl border p-5 ${
+              anomalyCount > 0
+                ? 'border-amber-200 bg-amber-50/40 dark:border-amber-900/50 dark:bg-amber-950/20'
+                : 'border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900'
+            }`}
+          >
+            <div className="flex items-center justify-between text-xs font-medium text-gray-500 dark:text-gray-400">
+              <span>Hàng hóa & Sai lệch BOM</span>
+              <BoxCubeIcon className={`h-4 w-4 ${anomalyCount > 0 ? 'text-amber-600' : 'text-gray-400'}`} />
+            </div>
+            <div className="mt-2.5 text-2xl font-bold tracking-tight text-gray-900 dark:text-white">
+              {anomalyCount > 0 ? `${anomalyCount} điểm bất thường` : 'Đã đối soát'}
+            </div>
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              {brief?.totalCostVarianceAmount
+                ? `Chênh lệch định mức: ${formatVND(brief.totalCostVarianceAmount)}`
+                : 'Kết nối kho & định mức BOM tự động'}
+            </p>
           </div>
 
-          {/* Chat Messages Body */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-6">
-            {/* UNI AI Assistant - Sample Question Selector Card (Matches Executive Design) */}
-            {showSampleBoard && (
-              <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900/95 transition-all">
-                <div className="flex items-center justify-between mb-1.5">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 shadow-2xs">
-                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <rect x="3" y="11" width="18" height="10" rx="2" />
-                        <circle cx="12" cy="5" r="2" />
-                        <path d="M12 7v4" />
-                        <line x1="8" y1="16" x2="8.01" y2="16" />
-                        <line x1="16" y1="16" x2="16.01" y2="16" />
-                      </svg>
-                    </div>
-                    <h3 className="text-base font-bold text-gray-900 dark:text-white">UNI AI Assistant</h3>
-                  </div>
-                  <button
-                    onClick={() => setShowSampleBoard(false)}
-                    className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 cursor-pointer px-1.5 py-0.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800"
-                    title="Thu gọn bảng câu hỏi mẫu"
-                  >
-                    ✕
-                  </button>
-                </div>
-                <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
-                  Thử chọn một câu hỏi mẫu để tiếp tục thiết kế cách AI sẽ phân tích và trả lời.
-                </p>
-                <div className="space-y-2.5">
-                  {executiveSampleQuestions.map((q, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => void handleSendChat(q)}
-                      disabled={chatLoading}
-                      className="w-full flex items-center justify-between px-5 py-3.5 rounded-xl bg-gray-50/90 hover:bg-gray-100 dark:bg-gray-800/60 dark:hover:bg-gray-800 text-left transition-all duration-150 group border border-transparent hover:border-gray-200 dark:hover:border-gray-700 shadow-2xs cursor-pointer"
-                    >
-                      <span className="text-sm font-medium text-gray-800 dark:text-gray-200 group-hover:text-blue-600 dark:group-hover:text-blue-400 leading-snug">
-                        {q}
-                      </span>
-                      <span className="text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 text-base font-semibold transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 ml-3 shrink-0">
-                        ↗
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {chatMessages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`flex gap-3 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
-              >
-                {msg.sender === 'hermes' && (
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm font-bold text-sm">
-                    AI
-                  </div>
-                )}
-
-                <div className={`max-w-[85%] space-y-3 ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}>
-                  {/* Message bubble */}
-                  <div
-                    className={`rounded-2xl px-5 py-4 text-sm shadow-sm ${
-                      msg.sender === 'user'
-                        ? 'bg-blue-600 text-white rounded-tr-none'
-                        : 'bg-white border border-gray-200 dark:border-gray-800 dark:bg-gray-800/80 text-gray-900 dark:text-white rounded-tl-none'
-                    }`}
-                  >
-                    {msg.sender === 'user' ? (
-                      <p className="whitespace-pre-line font-medium">{msg.text}</p>
-                    ) : (
-                      <MarkdownContent content={msg.text} />
-                    )}
-
-                    {/* Metric Pills if attached */}
-                    {msg.metrics && (
-                      <div className="mt-4 pt-3 border-t border-gray-100 dark:border-gray-700 flex flex-wrap gap-2 text-xs">
-                        {msg.metrics.targetStoreName && (
-                          <span className="rounded-md bg-blue-600 px-2.5 py-1 text-white font-bold shadow-2xs">
-                            🏪 {msg.metrics.targetStoreName}
-                          </span>
-                        )}
-                        {msg.metrics.totalOrders !== undefined && (
-                          <span className="rounded-md bg-blue-50 px-2.5 py-1 text-blue-700 dark:bg-blue-950 dark:text-blue-300 font-semibold">
-                            📈 {msg.metrics.totalOrders} Đơn hàng
-                          </span>
-                        )}
-                        {msg.metrics.totalRevenue !== undefined && (
-                          <span className="rounded-md bg-green-50 px-2.5 py-1 text-green-700 dark:bg-green-950 dark:text-green-300 font-semibold">
-                            💰 {formatVND(msg.metrics.totalRevenue)}
-                          </span>
-                        )}
-                        {msg.metrics.totalReceipts !== undefined && (
-                          <span className="rounded-md bg-purple-50 px-2.5 py-1 text-purple-700 dark:bg-purple-950 dark:text-purple-300 font-semibold">
-                            📦 {msg.metrics.totalReceipts} Phiếu nhập kho
-                          </span>
-                        )}
-                        {msg.metrics.totalUsageOrders !== undefined && (
-                          <span className="rounded-md bg-indigo-50 px-2.5 py-1 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 font-semibold">
-                            📝 {msg.metrics.totalUsageOrders} Lệnh xuất tiêu hao
-                          </span>
-                        )}
-                        {msg.metrics.recommendedMorningStaff !== undefined && (
-                          <span className="rounded-md bg-amber-50 px-2.5 py-1 text-amber-700 dark:bg-amber-950 dark:text-amber-300 font-semibold">
-                            🌅 Ca sáng: {msg.metrics.recommendedMorningStaff} NV
-                          </span>
-                        )}
-                        {msg.metrics.recommendedEveningStaff !== undefined && (
-                          <span className="rounded-md bg-cyan-50 px-2.5 py-1 text-cyan-700 dark:bg-cyan-950 dark:text-cyan-300 font-semibold">
-                            🌙 Ca tối: {msg.metrics.recommendedEveningStaff} NV đa nhiệm
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Dynamic Follow-up Suggestions & Feedback Row */}
-                  {msg.sender === 'hermes' && (
-                    <div className="space-y-2 pl-1">
-                      {/* Suggested Questions */}
-                      {msg.suggestedQuestions && msg.suggestedQuestions.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 pt-1">
-                          {msg.suggestedQuestions.map((sq, sIdx) => (
-                            <button
-                              key={sIdx}
-                              onClick={() => void handleSendChat(sq)}
-                              disabled={chatLoading}
-                              className="rounded-full border border-gray-300 bg-white hover:bg-gray-50 px-3 py-1 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 transition flex items-center gap-1 shadow-2xs"
-                            >
-                              <span className="text-blue-500">👉</span>
-                              <span>{sq}</span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Continuous Self-Learning / Feedback Buttons */}
-                      <div className="flex items-center gap-4 text-xs text-gray-400 pt-1">
-                        <span>{msg.timestamp}</span>
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => void handleFeedback(msg.id, msg.text, true)}
-                            disabled={msg.feedbackStatus !== undefined}
-                            className={`hover:text-green-600 transition flex items-center gap-1 ${
-                              msg.feedbackStatus === 'positive' ? 'text-green-600 font-bold' : ''
-                            }`}
-                            title="Đánh giá câu trả lời hữu ích"
-                          >
-                            <span>👍</span>
-                            <span>Hữu ích</span>
-                          </button>
-                          <span className="text-gray-300 dark:text-gray-700">|</span>
-                          <button
-                            onClick={() => void handleFeedback(msg.id, msg.text, false)}
-                            disabled={msg.feedbackStatus !== undefined}
-                            className={`hover:text-red-500 transition flex items-center gap-1 ${
-                              msg.feedbackStatus === 'negative' ? 'text-red-500 font-bold' : ''
-                            }`}
-                            title="Góp ý câu trả lời chưa đúng"
-                          >
-                            <span>👎</span>
-                            <span>Chưa đúng</span>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
-
-            {chatLoading && (
-              <div className="flex gap-3 items-center text-sm text-gray-500 pl-2">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white font-bold text-sm">
-                  AI
-                </div>
-                <div className="flex items-center gap-2 bg-gray-100 dark:bg-gray-800 rounded-2xl px-4 py-2.5">
-                  <div className="h-2 w-2 rounded-full bg-blue-600 animate-bounce"></div>
-                  <div className="h-2 w-2 rounded-full bg-blue-600 animate-bounce [animation-delay:0.2s]"></div>
-                  <div className="h-2 w-2 rounded-full bg-blue-600 animate-bounce [animation-delay:0.4s]"></div>
-                  <span className="text-xs text-gray-500 ml-1">Hermes AI đang quét số liệu 3 hệ thống...</span>
-                </div>
-              </div>
-            )}
-
-            <div ref={messagesEndRef} />
-          </div>
-
-          {/* Chat Input Bar */}
-          <div className="border-t border-gray-200 p-4 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/40 rounded-b-xl">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleSendChat();
-              }}
-              className="flex items-center gap-2"
+          <div
+            className={`rounded-xl border p-5 ${
+              incompleteShifts > 0
+                ? 'border-amber-200 bg-amber-50/40 dark:border-amber-900/50 dark:bg-amber-950/20'
+                : 'border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900'
+            }`}
+          >
+            <div className="flex items-center justify-between text-xs font-medium text-gray-500 dark:text-gray-400">
+              <span>Chấm công thiếu checkout</span>
+              <TimeIcon className={`h-4 w-4 ${incompleteShifts > 0 ? 'text-amber-600' : 'text-gray-400'}`} />
+            </div>
+            <div
+              className={`mt-2.5 text-2xl font-bold tracking-tight ${
+                incompleteShifts > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-gray-900 dark:text-white'
+              }`}
             >
-              <input
-                type="text"
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                placeholder="Hỏi CEO Copilot về doanh thu, xếp ca sáng/tối, hàng hóa nhập, lệnh xuất tiêu hao..."
-                disabled={chatLoading}
-                className="flex-1 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-              />
-              <button
-                type="submit"
-                disabled={!chatInput.trim() || chatLoading}
-                className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center gap-1.5"
-              >
-                <span>Gửi</span>
-                <span>🚀</span>
-              </button>
-            </form>
+              {incompleteShifts} ca
+            </div>
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              {incompleteShifts > 0 ? 'Cần nhắc quản lý ca hoàn tất' : 'Dữ liệu chấm công đồng bộ'}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
+            <div className="flex items-center justify-between text-xs font-medium text-gray-500 dark:text-gray-400">
+              <span>Định biên & Xếp ca</span>
+              <GroupIcon className="h-4 w-4 text-brand-500" />
+            </div>
+            <div className="mt-2.5 text-2xl font-bold tracking-tight text-gray-900 dark:text-white">
+              {draftData
+                ? draftData.totalUnderstaffedSlots > 0
+                  ? `Thiếu ${draftData.totalUnderstaffedSlots} khung ca`
+                  : 'Đủ định biên'
+                : 'Sẵn sàng'}
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('schedule-draft')}
+              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:underline dark:text-brand-400"
+            >
+              <span>Xem dự thảo xếp ca tuần tới</span>
+              <ArrowRightIcon className="h-3 w-3" />
+            </button>
           </div>
         </div>
       )}
 
-      {/* TAB 2: Workforce Schedule Draft Matrix */}
-      {activeTab === 'schedule-draft' && (
-        <div className="space-y-4">
-          <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-            <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
-              <div>
-                <h2 className="text-base font-semibold text-gray-900 dark:text-white">
-                  Dự thảo Xếp ca & Tải Phục vụ Tuần tới (Workforce Draft)
-                </h2>
-                <p className="text-xs text-gray-500">
-                  Mô phỏng tự động phân bổ nhân sự theo đăng ký và kiểm tra giới hạn tải phục vụ.
-                </p>
+      {brief?.aiExecutiveSummary && (
+        <div className="flex items-start gap-3 rounded-xl border border-brand-200/80 bg-brand-50/50 px-4 py-3 dark:border-brand-900/50 dark:bg-brand-950/30">
+          <DocsIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand-600 dark:text-brand-400" />
+          <p className="text-sm leading-relaxed text-gray-800 dark:text-gray-200">{brief.aiExecutiveSummary}</p>
+        </div>
+      )}
+
+      {/* Workspace Tabs */}
+      <nav aria-label="Phân hệ điều hành" className="flex flex-wrap gap-1 border-b border-gray-200 dark:border-gray-800">
+        <button
+          type="button"
+          onClick={() => setActiveTab('assistant')}
+          className={`inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold whitespace-nowrap transition ${
+            activeTab === 'assistant'
+              ? 'border-brand-500 text-brand-600 dark:text-brand-400'
+              : 'border-transparent text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
+          }`}
+        >
+          <ChatIcon className="h-4 w-4" />
+          <span>Trợ lý Điều hành AI</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('schedule-draft')}
+          className={`inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold whitespace-nowrap transition ${
+            activeTab === 'schedule-draft'
+              ? 'border-brand-500 text-brand-600 dark:text-brand-400'
+              : 'border-transparent text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
+          }`}
+        >
+          <CalenderIcon className="h-4 w-4" />
+          <span>Dự thảo Xếp ca (Workforce)</span>
+          {draftData && draftData.totalUnderstaffedSlots > 0 && (
+            <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-900/50 dark:text-red-300">
+              Thiếu {draftData.totalUnderstaffedSlots}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('crm-retention')}
+          className={`inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold whitespace-nowrap transition ${
+            activeTab === 'crm-retention'
+              ? 'border-brand-500 text-brand-600 dark:text-brand-400'
+              : 'border-transparent text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
+          }`}
+        >
+          <ShootingStarIcon className="h-4 w-4" />
+          <span>Giữ chân Khách &amp; CRM</span>
+        </button>
+      </nav>
+
+      {/* TAB 1: Asymmetric Two-Column Executive Copilot */}
+      {activeTab === 'assistant' && (
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_330px]">
+          {/* Left: Clean Conversation Workspace */}
+          <section className="flex h-[calc(100dvh-280px)] min-h-[540px] max-h-[760px] flex-col rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+            {/* Copilot Top Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-5 py-3.5 dark:border-gray-800">
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white">
+                  <BoltIcon className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-semibold text-gray-900 dark:text-white">
+                      Hermes Operations Copilot
+                    </h2>
+                    <span className="rounded-md bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                      CEO Assistant
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    Truy vấn doanh thu, định mức nguyên liệu, tồn kho và lịch ca trực theo thời gian thực
+                  </p>
+                </div>
               </div>
 
-              <div className="flex items-center gap-3">
-                <input
-                  type="date"
-                  value={draftDateFrom}
-                  onChange={(e) => setDraftDateFrom(e.target.value)}
-                  className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                />
-                <span className="text-xs text-gray-400">đến</span>
-                <input
-                  type="date"
-                  value={draftDateTo}
-                  onChange={(e) => setDraftDateTo(e.target.value)}
-                  className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                />
+              <div className="flex items-center gap-2">
                 <button
-                  onClick={() => void fetchScheduleDraft()}
-                  className="rounded-lg bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 dark:bg-blue-500"
+                  type="button"
+                  onClick={() => setShowPromptRail((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 xl:hidden"
                 >
-                  Tải dự thảo
+                  <TaskIcon className="h-3.5 w-3.5 text-brand-500" />
+                  <span>{showPromptRail ? 'Ẩn gợi ý' : 'Thư viện câu hỏi'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChatMessages([chatMessages[0]]);
+                    toast.success('Đã làm mới phiên hội thoại với Hermes AI.');
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 active:scale-[0.98] dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+                >
+                  <CloseLineIcon className="h-3.5 w-3.5" />
+                  <span>Làm mới</span>
                 </button>
               </div>
             </div>
 
-            {draftLoading ? (
-              <div className="py-12 text-center text-sm text-gray-500">Đang tải dự thảo xếp ca...</div>
-            ) : !draftData ? (
-              <div className="py-12 text-center text-sm text-gray-500">
-                Chưa có dữ liệu dự thảo. Vui lòng chọn cửa hàng và bấm &quot;Tải dự thảo&quot;.
-              </div>
-            ) : (
-              <div className="space-y-6">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-                  <div className="rounded-lg border border-gray-100 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-800/50">
-                    <div className="text-xs text-gray-500">Cửa hàng áp dụng</div>
-                    <div className="mt-1 font-semibold text-gray-900 dark:text-white">{draftData.storeName}</div>
-                  </div>
-                  <div className="rounded-lg border border-gray-100 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-800/50">
-                    <div className="text-xs text-gray-500">Kỳ xếp ca</div>
-                    <div className="mt-1 font-semibold text-gray-900 dark:text-white">
-                      {draftData.dateFrom} → {draftData.dateTo}
+            {/* Conversation Stream */}
+            <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+              {chatMessages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className={`flex gap-3 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
+                >
+                  {msg.sender === 'hermes' && (
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-brand-200 bg-brand-50 text-xs font-bold text-brand-700 dark:border-brand-800 dark:bg-brand-950/60 dark:text-brand-300">
+                      AI
                     </div>
-                  </div>
-                  <div className="rounded-lg border border-gray-100 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-800/50">
-                    <div className="text-xs text-gray-500">Đăng ký được duyệt</div>
-                    <div className="mt-1 font-semibold text-green-600">
-                      {draftData.proposedApprovedCount} / {draftData.totalRegistrations} ca
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-gray-100 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-800/50">
-                    <div className="text-xs text-gray-500">Khung ca thiếu người</div>
+                  )}
+
+                  <div className={`max-w-[85%] space-y-2.5 ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}>
                     <div
-                      className={`mt-1 font-semibold ${
-                        draftData.totalUnderstaffedSlots > 0 ? 'text-red-600' : 'text-gray-900 dark:text-white'
+                      className={`rounded-xl px-4 py-3.5 text-sm ${
+                        msg.sender === 'user'
+                          ? 'bg-brand-500 text-white'
+                          : 'border border-gray-200 bg-gray-50/70 text-gray-900 dark:border-gray-800 dark:bg-gray-800/70 dark:text-white'
                       }`}
                     >
-                      {draftData.totalUnderstaffedSlots} ca
+                      {msg.sender === 'user' ? (
+                        <p className="whitespace-pre-line font-medium leading-relaxed">{msg.text}</p>
+                      ) : (
+                        <MarkdownContent content={msg.text} />
+                      )}
+
+                      {msg.metrics && (
+                        <div className="mt-3.5 flex flex-wrap gap-2 border-t border-gray-200/80 pt-3 text-xs dark:border-gray-700">
+                          {msg.metrics.targetStoreName && (
+                            <span className="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-2.5 py-1 font-medium text-white">
+                              <GridIcon className="h-3.5 w-3.5" />
+                              <span>{msg.metrics.targetStoreName}</span>
+                            </span>
+                          )}
+                          {msg.metrics.totalOrders !== undefined && (
+                            <span className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 font-medium text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+                              <PieChartIcon className="h-3.5 w-3.5 text-brand-500" />
+                              <span>{msg.metrics.totalOrders} đơn hàng</span>
+                            </span>
+                          )}
+                          {msg.metrics.totalRevenue !== undefined && (
+                            <span className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 font-medium text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+                              <DollarLineIcon className="h-3.5 w-3.5 text-emerald-600" />
+                              <span>{formatVND(msg.metrics.totalRevenue)}</span>
+                            </span>
+                          )}
+                          {msg.metrics.totalReceipts !== undefined && (
+                            <span className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 font-medium text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+                              <BoxCubeIcon className="h-3.5 w-3.5 text-brand-500" />
+                              <span>{msg.metrics.totalReceipts} phiếu nhập</span>
+                            </span>
+                          )}
+                          {msg.metrics.totalUsageOrders !== undefined && (
+                            <span className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 font-medium text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+                              <DocsIcon className="h-3.5 w-3.5 text-brand-500" />
+                              <span>{msg.metrics.totalUsageOrders} lệnh tiêu hao</span>
+                            </span>
+                          )}
+                          {msg.metrics.recommendedMorningStaff !== undefined && (
+                            <span className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 font-medium text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+                              <TimeIcon className="h-3.5 w-3.5 text-amber-600" />
+                              <span>Ca sáng: {msg.metrics.recommendedMorningStaff} NV</span>
+                            </span>
+                          )}
+                          {msg.metrics.recommendedEveningStaff !== undefined && (
+                            <span className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 font-medium text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200">
+                              <GroupIcon className="h-3.5 w-3.5 text-brand-500" />
+                              <span>Ca tối: {msg.metrics.recommendedEveningStaff} NV</span>
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
+
+                    {msg.sender === 'hermes' && (
+                      <div className="space-y-2 pl-1">
+                        {msg.suggestedQuestions && msg.suggestedQuestions.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {msg.suggestedQuestions.map((sq, sIdx) => (
+                              <button
+                                key={sIdx}
+                                type="button"
+                                onClick={() => void handleSendChat(sq)}
+                                disabled={chatLoading}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-left text-xs font-medium text-gray-700 transition hover:border-brand-300 hover:bg-brand-50/40 hover:text-brand-700 active:scale-[0.99] disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:border-brand-700"
+                              >
+                                <ArrowRightIcon className="h-3 w-3 shrink-0 text-brand-500" />
+                                <span>{sq}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
+                          <span>{msg.timestamp}</span>
+                          <span className="text-gray-300 dark:text-gray-700">/</span>
+                          <button
+                            type="button"
+                            onClick={() => void handleFeedback(msg.id, msg.text, true)}
+                            disabled={msg.feedbackStatus !== undefined}
+                            className={`inline-flex items-center gap-1 transition hover:text-emerald-600 disabled:cursor-default ${
+                              msg.feedbackStatus === 'positive' ? 'font-semibold text-emerald-600' : ''
+                            }`}
+                          >
+                            <CheckCircleIcon className="h-3.5 w-3.5" />
+                            <span>Hữu ích</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleFeedback(msg.id, msg.text, false)}
+                            disabled={msg.feedbackStatus !== undefined}
+                            className={`inline-flex items-center gap-1 transition hover:text-red-600 disabled:cursor-default ${
+                              msg.feedbackStatus === 'negative' ? 'font-semibold text-red-600' : ''
+                            }`}
+                          >
+                            <CloseLineIcon className="h-3.5 w-3.5" />
+                            <span>Chưa đúng</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
+              ))}
 
-                {/* Slots Grid */}
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm text-gray-600 dark:text-gray-300">
-                    <thead className="bg-gray-50 text-xs font-medium uppercase text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-                      <tr>
-                        <th className="px-4 py-3">Ngày</th>
-                        <th className="px-4 py-3">Ca trực</th>
-                        <th className="px-4 py-3">Thời gian</th>
-                        <th className="px-4 py-3">Định biên / Phân bổ</th>
-                        <th className="px-4 py-3">Nhân sự dự kiến</th>
-                        <th className="px-4 py-3">Trạng thái</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
-                      {draftData.slots.map((slot, sIdx) => (
-                        <tr key={sIdx} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                          <td className="px-4 py-3 font-medium text-gray-900 dark:text-white">{slot.workDate}</td>
-                          <td className="px-4 py-3">{slot.slotLabel}</td>
-                          <td className="px-4 py-3 text-xs text-gray-500">
-                            {slot.startTime} - {slot.endTime}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className="font-semibold text-gray-900 dark:text-white">
-                              {slot.allocatedStaffCount} / {slot.requiredStaff} NV
-                            </span>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="flex flex-wrap gap-1">
-                              {slot.assignedEmployees.map((emp) => (
-                                <span
-                                  key={emp.registrationId}
-                                  className="inline-flex items-center rounded bg-blue-50 px-2 py-0.5 text-xs text-blue-700 dark:bg-blue-950 dark:text-blue-300"
-                                >
-                                  {emp.employeeName} ({emp.role})
-                                </span>
-                              ))}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3">
-                            {slot.isUnderstaffed ? (
-                              <span className="inline-flex rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-700 dark:bg-red-900/50 dark:text-red-300">
-                                Thiếu {slot.shortfall} NV
-                              </span>
-                            ) : (
-                              <span className="inline-flex rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-800 dark:bg-green-900/50 dark:text-green-300">
-                                Đủ người
-                              </span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+              {chatLoading && (
+                <div className="flex items-center gap-3">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-brand-200 bg-brand-50 text-xs font-bold text-brand-700 dark:border-brand-800 dark:bg-brand-950/60 dark:text-brand-300">
+                    AI
+                  </div>
+                  <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 dark:border-gray-800 dark:bg-gray-800">
+                    <span className="h-2 w-2 rounded-full bg-brand-500 animate-pulse motion-reduce:animate-none" />
+                    <span className="text-xs font-medium text-gray-600 dark:text-gray-300">
+                      Hermes đang tổng hợp số liệu từ 3 hệ thống...
+                    </span>
+                  </div>
                 </div>
+              )}
+
+              <div ref={messagesEndRef} />
+            </div>
+
+            {/* Anchored Composer */}
+            <div className="border-t border-gray-200 bg-gray-50/60 p-4 dark:border-gray-800 dark:bg-gray-900">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleSendChat();
+                }}
+                className="flex items-center gap-2.5"
+              >
+                <label htmlFor="hermes-chat-input" className="sr-only">
+                  Nhập câu hỏi gửi Hermes AI
+                </label>
+                <input
+                  id="hermes-chat-input"
+                  type="text"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  placeholder="Hỏi Hermes về doanh thu, xếp ca sáng/tối, phiếu nhập kho hoặc khách hàng..."
+                  disabled={chatLoading}
+                  className="flex-1 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                />
+                <button
+                  type="submit"
+                  disabled={!chatInput.trim() || chatLoading}
+                  className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-600 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <span>Gửi</span>
+                  <PaperPlaneIcon className="h-4 w-4" />
+                </button>
+              </form>
+            </div>
+          </section>
+
+          {/* Right Rail: Structured Prompt Library (Collapsible on < xl) */}
+          <aside
+            className={`${
+              showPromptRail ? 'block' : 'hidden xl:block'
+            } space-y-4 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900`}
+          >
+            <div>
+              <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Phân tích nhanh</h3>
+              <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                Bấm chọn chủ đề để Hermes truy vấn số liệu ngay
+              </p>
+              <div className="mt-3 space-y-1.5">
+                {QUICK_PROMPTS.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => void handleSendChat(item.prompt)}
+                    disabled={chatLoading}
+                    className="group flex w-full items-center gap-2.5 rounded-lg border border-gray-200/80 bg-gray-50/50 px-3 py-2 text-left text-xs font-medium text-gray-800 transition hover:border-brand-300 hover:bg-brand-50/50 hover:text-brand-700 active:scale-[0.99] disabled:opacity-50 dark:border-gray-800 dark:bg-gray-800/50 dark:text-gray-200 dark:hover:border-brand-700"
+                  >
+                    <QuickPromptIcon iconKey={item.key} />
+                    <span className="flex-1 truncate">{item.label}</span>
+                    <ArrowRightIcon className="h-3.5 w-3.5 shrink-0 text-gray-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-500" />
+                  </button>
+                ))}
               </div>
-            )}
-          </div>
+            </div>
+
+            <div className="border-t border-gray-200 pt-4 dark:border-gray-800">
+              <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Câu hỏi điều hành mẫu</h3>
+              <div className="mt-2.5 space-y-2">
+                {EXECUTIVE_SAMPLE_QUESTIONS.map((q, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => void handleSendChat(q)}
+                    disabled={chatLoading}
+                    className="group flex w-full items-start justify-between gap-2 rounded-lg border border-transparent bg-gray-50/80 px-3 py-2.5 text-left text-xs leading-relaxed text-gray-700 transition hover:border-gray-200 hover:bg-white hover:text-brand-700 disabled:opacity-50 dark:bg-gray-800/60 dark:text-gray-300 dark:hover:border-gray-700"
+                  >
+                    <span>{q}</span>
+                    <ArrowRightIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gray-400 group-hover:text-brand-500" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </aside>
         </div>
       )}
 
-      {/* TAB 3: CRM Customer Retention Cohort */}
-      {activeTab === 'crm-retention' && (
-        <div className="space-y-4">
-          <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-            <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
+      {/* TAB 2: Workforce Schedule Draft */}
+      {activeTab === 'schedule-draft' && (
+        <section className="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
+          <div className="mb-5 flex flex-col gap-4 border-b border-gray-100 pb-4 dark:border-gray-800 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                Dự thảo Xếp ca &amp; Tải Phục vụ Tuần tới
+              </h2>
+              <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                Mô phỏng phân bổ nhân sự theo đăng ký và kiểm tra khung giờ thiếu định biên.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-end gap-3">
               <div>
-                <h2 className="text-base font-semibold text-gray-900 dark:text-white">
-                  Tập Khách Hàng Rời Bỏ & Nhóm Nhận Ưu Đãi (A/B Retention Cohort)
-                </h2>
-                <p className="text-xs text-gray-500">
-                  Lọc khách hàng không phát sinh đơn quá 21 ngày, tự động loại trừ khách chưa đồng ý nhận tin nhắn tiếp thị.
-                </p>
+                <label htmlFor="draft-from-date" className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                  Từ ngày
+                </label>
+                <input
+                  id="draft-from-date"
+                  type="date"
+                  value={draftDateFrom}
+                  onChange={(e) => setDraftDateFrom(e.target.value)}
+                  className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                />
+              </div>
+              <div>
+                <label htmlFor="draft-to-date" className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                  Đến ngày
+                </label>
+                <input
+                  id="draft-to-date"
+                  type="date"
+                  value={draftDateTo}
+                  onChange={(e) => setDraftDateTo(e.target.value)}
+                  className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => void fetchScheduleDraft()}
+                disabled={draftLoading}
+                className="h-[36px] whitespace-nowrap rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600 active:scale-[0.98] disabled:opacity-50"
+              >
+                {draftLoading ? 'Đang tải...' : 'Tải dự thảo'}
+              </button>
+            </div>
+          </div>
+
+          {draftLoading ? (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+                {[1, 2, 3, 4].map((n) => (
+                  <div key={n} className="h-20 animate-pulse rounded-lg bg-gray-100 dark:bg-gray-800" />
+                ))}
+              </div>
+              <div className="h-56 animate-pulse rounded-lg bg-gray-100 dark:bg-gray-800" />
+            </div>
+          ) : !draftData ? (
+            <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50/70 px-6 py-12 text-center dark:border-gray-800 dark:bg-gray-800/30">
+              <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                Chưa có dữ liệu dự thảo cho bộ lọc hiện tại.
+              </p>
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                Chọn cửa hàng và khoảng ngày phía trên rồi bấm &quot;Tải dự thảo&quot;.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-lg border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-800/50">
+                  <div className="text-xs text-gray-500 dark:text-gray-400">Cửa hàng áp dụng</div>
+                  <div className="mt-1 font-semibold text-gray-900 dark:text-white">{draftData.storeName}</div>
+                </div>
+                <div className="rounded-lg border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-800/50">
+                  <div className="text-xs text-gray-500 dark:text-gray-400">Kỳ xếp ca</div>
+                  <div className="mt-1 font-semibold text-gray-900 dark:text-white">
+                    {draftData.dateFrom} / {draftData.dateTo}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-800/50">
+                  <div className="text-xs text-gray-500 dark:text-gray-400">Đăng ký được duyệt</div>
+                  <div className="mt-1 font-semibold text-emerald-600 dark:text-emerald-400">
+                    {draftData.proposedApprovedCount} / {draftData.totalRegistrations} ca
+                  </div>
+                </div>
+                <div className="rounded-lg border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-800/50">
+                  <div className="text-xs text-gray-500 dark:text-gray-400">Khung ca thiếu người</div>
+                  <div
+                    className={`mt-1 font-semibold ${
+                      draftData.totalUnderstaffedSlots > 0 ? 'text-red-600' : 'text-gray-900 dark:text-white'
+                    }`}
+                  >
+                    {draftData.totalUnderstaffedSlots} ca
+                  </div>
+                </div>
               </div>
 
-              <div className="flex items-center gap-3">
-                <label className="text-xs text-gray-500">Số ngày không mua:</label>
+              {draftData.warnings && draftData.warnings.length > 0 && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50/60 px-4 py-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
+                  <ul className="list-disc space-y-1 pl-4">
+                    {draftData.warnings.map((w, idx) => (
+                      <li key={idx}>{w}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-800">
+                <table className="w-full text-left text-sm text-gray-600 dark:text-gray-300">
+                  <thead className="bg-gray-50 text-xs font-semibold uppercase text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+                    <tr>
+                      <th className="px-4 py-3">Ngày</th>
+                      <th className="px-4 py-3">Ca trực</th>
+                      <th className="px-4 py-3">Thời gian</th>
+                      <th className="px-4 py-3">Định biên</th>
+                      <th className="px-4 py-3">Nhân sự dự kiến</th>
+                      <th className="px-4 py-3">Trạng thái</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
+                    {draftData.slots.map((slot, sIdx) => (
+                      <tr key={sIdx} className="hover:bg-gray-50/70 dark:hover:bg-gray-800/40">
+                        <td className="px-4 py-3 font-medium text-gray-900 dark:text-white">{slot.workDate}</td>
+                        <td className="px-4 py-3">{slot.slotLabel}</td>
+                        <td className="px-4 py-3 text-xs text-gray-500">
+                          {slot.startTime} - {slot.endTime}
+                        </td>
+                        <td className="px-4 py-3 font-semibold text-gray-900 dark:text-white">
+                          {slot.allocatedStaffCount} / {slot.requiredStaff} NV
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap gap-1.5">
+                            {slot.assignedEmployees.map((emp) => (
+                              <span
+                                key={emp.registrationId}
+                                className="inline-flex items-center rounded-md bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700 dark:bg-brand-950/60 dark:text-brand-300"
+                              >
+                                {emp.employeeName} ({emp.role})
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          {slot.isUnderstaffed ? (
+                            <span className="inline-flex rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-900/50 dark:text-red-300">
+                              Thiếu {slot.shortfall} NV
+                            </span>
+                          ) : (
+                            <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">
+                              Đủ người
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* TAB 3: CRM Retention Cohort */}
+      {activeTab === 'crm-retention' && (
+        <section className="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
+          <div className="mb-5 flex flex-col gap-4 border-b border-gray-100 pb-4 dark:border-gray-800 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                Tập Khách hàng Rời bỏ &amp; Phân bổ Đối chứng (Retention Cohort)
+              </h2>
+              <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                Lọc khách hàng không phát sinh đơn vượt ngưỡng ngày, tự động loại khách từ chối nhận tin.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-end gap-3">
+              <div>
+                <label htmlFor="crm-inactivity-select" className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
+                  Số ngày không mua
+                </label>
                 <select
+                  id="crm-inactivity-select"
                   value={inactivityDays}
                   onChange={(e) => setInactivityDays(Number(e.target.value))}
-                  className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                  className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
                 >
                   <option value={14}>14 ngày</option>
                   <option value={21}>21 ngày (Khuyến nghị)</option>
                   <option value={30}>30 ngày</option>
                   <option value={60}>60 ngày</option>
                 </select>
-                <button
-                  onClick={() => void fetchRetentionCohort()}
-                  className="rounded-lg bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 dark:bg-blue-500"
-                >
-                  Lọc khách hàng
-                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => void fetchRetentionCohort()}
+                disabled={cohortLoading}
+                className="h-[36px] whitespace-nowrap rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600 active:scale-[0.98] disabled:opacity-50"
+              >
+                {cohortLoading ? 'Đang quét...' : 'Lọc khách hàng'}
+              </button>
+              <Link
+                href="/ai-offers"
+                className="inline-flex h-[36px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-3.5 text-sm font-medium text-gray-800 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+              >
+                <span>Cấu hình AI Offer</span>
+                <ArrowRightIcon className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </div>
+
+          {cohortLoading ? (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+                {[1, 2, 3, 4].map((n) => (
+                  <div key={n} className="h-20 animate-pulse rounded-lg bg-gray-100 dark:bg-gray-800" />
+                ))}
+              </div>
+              <div className="h-56 animate-pulse rounded-lg bg-gray-100 dark:bg-gray-800" />
+            </div>
+          ) : !cohortData ? (
+            <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50/70 px-6 py-12 text-center dark:border-gray-800 dark:bg-gray-800/30">
+              <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Chưa có dữ liệu tập khách hàng.</p>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-lg border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-800/50">
+                  <div className="text-xs text-gray-500 dark:text-gray-400">
+                    Không mua trên {cohortData.inactivityDays} ngày
+                  </div>
+                  <div className="mt-1 text-xl font-bold text-gray-900 dark:text-white">
+                    {cohortData.totalInactiveCustomers} khách
+                  </div>
+                </div>
+                <div className="rounded-lg border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-800/50">
+                  <div className="text-xs text-gray-500 dark:text-gray-400">Bị loại (Từ chối nhận tin)</div>
+                  <div className="mt-1 text-xl font-bold text-red-600">{cohortData.excludedNoConsentCount} khách</div>
+                </div>
+                <div className="rounded-lg border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-800/50">
+                  <div className="text-xs text-gray-500 dark:text-gray-400">Nhóm nhận ưu đãi (Target)</div>
+                  <div className="mt-1 text-xl font-bold text-brand-600 dark:text-brand-400">
+                    {cohortData.targetGroupCount} khách
+                  </div>
+                </div>
+                <div className="rounded-lg border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-gray-800/50">
+                  <div className="text-xs text-gray-500 dark:text-gray-400">Nhóm đối chứng (Control)</div>
+                  <div className="mt-1 text-xl font-bold text-gray-800 dark:text-gray-200">
+                    {cohortData.controlGroupCount} khách
+                  </div>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-800">
+                <table className="w-full text-left text-sm text-gray-600 dark:text-gray-300">
+                  <thead className="bg-gray-50 text-xs font-semibold uppercase text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+                    <tr>
+                      <th className="px-4 py-3">Khách hàng</th>
+                      <th className="px-4 py-3">Số điện thoại</th>
+                      <th className="px-4 py-3">Đơn cuối</th>
+                      <th className="px-4 py-3">Số ngày nghỉ</th>
+                      <th className="px-4 py-3">Nhận tin tiếp thị</th>
+                      <th className="px-4 py-3">Nhóm chiến dịch</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
+                    {cohortData.sampleCustomers.map((cust) => (
+                      <tr key={cust.customerId} className="hover:bg-gray-50/70 dark:hover:bg-gray-800/40">
+                        <td className="px-4 py-3 font-medium text-gray-900 dark:text-white">{cust.customerName}</td>
+                        <td className="px-4 py-3 font-mono text-xs">{cust.phoneMasked}</td>
+                        <td className="px-4 py-3 text-xs">{cust.lastOrderDate}</td>
+                        <td className="px-4 py-3 font-semibold text-amber-700 dark:text-amber-400">
+                          {cust.daysSinceLastOrder} ngày
+                        </td>
+                        <td className="px-4 py-3">
+                          {cust.hasMarketingConsent ? (
+                            <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">
+                              Đã đồng ý
+                            </span>
+                          ) : (
+                            <span className="inline-flex rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800 dark:bg-red-900/50 dark:text-red-300">
+                              Từ chối
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          {cust.assignedGroup === 'Target' ? (
+                            <span className="inline-flex rounded-full bg-brand-100 px-2.5 py-0.5 text-xs font-semibold text-brand-700 dark:bg-brand-950/60 dark:text-brand-300">
+                              Target (Nhận ưu đãi)
+                            </span>
+                          ) : cust.assignedGroup === 'Control' ? (
+                            <span className="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                              Control (Đối chứng)
+                            </span>
+                          ) : (
+                            <span className="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+                              Loại khỏi chiến dịch
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
-
-            {cohortLoading ? (
-              <div className="py-12 text-center text-sm text-gray-500">Đang quét dữ liệu khách hàng CRM...</div>
-            ) : !cohortData ? (
-              <div className="py-12 text-center text-sm text-gray-500">Chưa có dữ liệu tập khách hàng.</div>
-            ) : (
-              <div className="space-y-6">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-                  <div className="rounded-lg border border-gray-100 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-800/50">
-                    <div className="text-xs text-gray-500">Khách không mua &gt;{cohortData.inactivityDays} ngày</div>
-                    <div className="mt-1 text-xl font-bold text-gray-900 dark:text-white">
-                      {cohortData.totalInactiveCustomers} khách
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-gray-100 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-800/50">
-                    <div className="text-xs text-gray-500">Bị loại (Từ chối nhận tin)</div>
-                    <div className="mt-1 text-xl font-bold text-red-600">
-                      {cohortData.excludedNoConsentCount} khách
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-gray-100 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-800/50">
-                    <div className="text-xs text-gray-500">Nhóm nhận ưu đãi (Target 80%)</div>
-                    <div className="mt-1 text-xl font-bold text-blue-600">
-                      {cohortData.targetGroupCount} khách
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-gray-100 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-800/50">
-                    <div className="text-xs text-gray-500">Nhóm đối chứng (Control 20%)</div>
-                    <div className="mt-1 text-xl font-bold text-indigo-600">
-                      {cohortData.controlGroupCount} khách
-                    </div>
-                  </div>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm text-gray-600 dark:text-gray-300">
-                    <thead className="bg-gray-50 text-xs font-medium uppercase text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-                      <tr>
-                        <th className="px-4 py-3">Khách hàng</th>
-                        <th className="px-4 py-3">Số điện thoại</th>
-                        <th className="px-4 py-3">Đơn cuối</th>
-                        <th className="px-4 py-3">Ngày chưa mua</th>
-                        <th className="px-4 py-3">Đồng ý nhận tin</th>
-                        <th className="px-4 py-3">Phân bổ chiến dịch</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
-                      {cohortData.sampleCustomers.map((cust) => (
-                        <tr key={cust.customerId} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                          <td className="px-4 py-3 font-medium text-gray-900 dark:text-white">{cust.customerName}</td>
-                          <td className="px-4 py-3 font-mono text-xs">{cust.phoneMasked}</td>
-                          <td className="px-4 py-3 text-xs">{cust.lastOrderDate}</td>
-                          <td className="px-4 py-3 font-semibold text-amber-600">{cust.daysSinceLastOrder} ngày</td>
-                          <td className="px-4 py-3">
-                            {cust.hasMarketingConsent ? (
-                              <span className="inline-flex rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-semibold text-green-800 dark:bg-green-900/50 dark:text-green-300">
-                                Đã đồng ý
-                              </span>
-                            ) : (
-                              <span className="inline-flex rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800 dark:bg-red-900/50 dark:text-red-300">
-                                Đã rút / Từ chối
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3">
-                            {cust.assignedGroup === 'Target' ? (
-                              <span className="inline-flex rounded-md bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-800 dark:bg-blue-900/50 dark:text-blue-300">
-                                Nhóm nhận ưu đãi (Target)
-                              </span>
-                            ) : cust.assignedGroup === 'Control' ? (
-                              <span className="inline-flex rounded-md bg-indigo-100 px-2 py-0.5 text-xs font-bold text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300">
-                                Nhóm đối chứng (Control)
-                              </span>
-                            ) : (
-                              <span className="inline-flex rounded-md bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-400">
-                                Loại khỏi chiến dịch
-                              </span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+          )}
+        </section>
       )}
     </div>
   );

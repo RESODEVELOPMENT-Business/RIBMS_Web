@@ -53,6 +53,11 @@ export function getNavigation(role: string | undefined): NavItem[] {
           name: "Mã Voucher",
           path: "/vouchers",
         },
+        {
+          icon: <PlugInIcon />,
+          name: "AI Offer Cá nhân hóa",
+          path: "/ai-offers",
+        },
       ];
 
     case "BrandManager":
@@ -95,6 +100,7 @@ export function getNavigation(role: string | undefined): NavItem[] {
             { name: "Voucher chào mừng", path: "/welcome-vouchers" },
             { name: "Mã Voucher", path: "/vouchers" },
             { name: "Ưu đãi đặc biệt", path: "/special-offers" },
+            { name: "AI Offer Cá nhân hóa", path: "/ai-offers" },
             { name: "Tích Stamp", path: "/stamp-programs" },
             { name: "Đặc quyền thành viên", path: "/loyalty-tiers" },
             { name: "Đổi thưởng bằng điểm", path: "/point-rewards" },

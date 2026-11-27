@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { SkeletonTable } from '@/components/ui/skeleton-table';
@@ -11,13 +11,16 @@ import {
   getSalesTargetProgress,
 } from '@/services/salesTargets';
 import {
-  DollarLineIcon,
-  PieChartIcon,
+  ArrowRightIcon,
+  BoltIcon,
   BoxCubeIcon,
-  ShootingStarIcon,
-  PencilIcon,
+  CalenderIcon,
   CheckLineIcon,
   CloseLineIcon,
+  DollarLineIcon,
+  PencilIcon,
+  PieChartIcon,
+  ShootingStarIcon,
 } from '@/icons';
 
 const formatVnd = (value: number) =>
@@ -26,9 +29,19 @@ const formatVnd = (value: number) =>
 const formatNumber = (value: number) =>
   new Intl.NumberFormat('vi-VN').format(Math.round(value));
 
-const currentYear = new Date().getFullYear();
-const currentMonth = new Date().getMonth() + 1;
-const todayStr = new Date().toISOString().split('T')[0];
+const nowVn = new Date();
+const vnDateParts = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+}).format(nowVn);
+const [vnYearStr, vnMonthStr] = vnDateParts.split('-');
+const currentYear = Number(vnYearStr) || nowVn.getFullYear();
+const currentMonth = Number(vnMonthStr) || nowVn.getMonth() + 1;
+const todayStr = vnDateParts;
+
+type DailyFilter = 'all' | 'elapsed' | 'missed';
 
 export default function SalesTargetProgressPage() {
   const [loading, setLoading] = useState(true);
@@ -37,26 +50,21 @@ export default function SalesTargetProgressPage() {
   const [selectedYear, setSelectedYear] = useState<number>(currentYear);
   const [selectedMonth, setSelectedMonth] = useState<number>(currentMonth);
   const [activeTab, setActiveTab] = useState<'daily' | 'weekly'>('daily');
+  const [dailyFilter, setDailyFilter] = useState<DailyFilter>('all');
 
   const [data, setData] = useState<SalesTargetProgressResponse | null>(null);
 
-  // Load stores
   const loadStores = useCallback(async () => {
     try {
       const brandId = useAuthStore.getState().user?.brandId;
-      const res = await getStores(1, 100, brandId ? Number(brandId) : undefined);
-      if (res && res.data) {
-        const raw = (res.data as any).items || res.data;
-        setStores(Array.isArray(raw) ? raw : []);
-      } else {
-        setStores([]);
-      }
+      const res = await getStores(1, 200, brandId ? Number(brandId) : undefined);
+      const raw = res?.data?.items || res?.data;
+      setStores(Array.isArray(raw) ? raw : []);
     } catch (err) {
       console.error('Failed to load stores:', err);
     }
   }, []);
 
-  // Load progress data
   const loadProgress = useCallback(async () => {
     try {
       setLoading(true);
@@ -65,563 +73,663 @@ export default function SalesTargetProgressPage() {
         month: selectedMonth,
         storeId: selectedStoreId ? Number(selectedStoreId) : undefined,
       });
-      if (res.data) {
-        setData(res.data);
-      } else {
-        setData(null);
-      }
+      setData(res?.data ?? null);
     } catch (err) {
       console.error('Failed to load sales target progress:', err);
-      toast.error('Không thể tải dữ liệu tiến độ mục tiêu');
+      toast.error('Không thể tải dữ liệu tiến độ mục tiêu.');
     } finally {
       setLoading(false);
     }
   }, [selectedYear, selectedMonth, selectedStoreId]);
 
   useEffect(() => {
-    loadStores();
+    void loadStores();
   }, [loadStores]);
 
   useEffect(() => {
-    loadProgress();
+    void loadProgress();
   }, [loadProgress]);
 
   const summary = data?.summary;
-  const dailyBreakdown = data?.dailyBreakdown || [];
-  const weeklyBreakdown = data?.weeklyBreakdown || [];
+  const dailyBreakdown = useMemo(() => data?.dailyBreakdown ?? [], [data]);
+  const weeklyBreakdown = useMemo(() => data?.weeklyBreakdown ?? [], [data]);
+
+  const filteredDaily = useMemo(() => {
+    const elapsed = summary?.elapsedDays ?? 0;
+    if (dailyFilter === 'elapsed') {
+      return dailyBreakdown.filter((r) => r.dayNumber <= elapsed);
+    }
+    if (dailyFilter === 'missed') {
+      return dailyBreakdown.filter((r) => r.dayNumber <= elapsed && !r.isRevenueAchieved);
+    }
+    return dailyBreakdown;
+  }, [dailyBreakdown, dailyFilter, summary?.elapsedDays]);
+
+  const timeProgressPercent = useMemo(() => {
+    if (!summary || summary.daysInMonth <= 0) return 0;
+    return Math.round((summary.elapsedDays / summary.daysInMonth) * 100);
+  }, [summary]);
+
+  const requiredDailyPace = useMemo(() => {
+    if (!summary || summary.remainingRevenue <= 0) return 0;
+    const remainingDays = Math.max(1, summary.daysInMonth - summary.elapsedDays);
+    return summary.remainingRevenue / remainingDays;
+  }, [summary]);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
+    <div className="mx-auto max-w-[1400px] space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="rounded-md bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-600 dark:bg-brand-950/50 dark:text-brand-400">
-              Sales Performance & KPI
+      <header className="flex flex-col gap-4 border-b border-gray-200 pb-5 dark:border-gray-800 lg:flex-row lg:items-end lg:justify-between">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700 dark:bg-brand-950/60 dark:text-brand-300">
+              Sales Performance &amp; KPI
             </span>
+            {summary?.storeName && (
+              <span className="inline-flex items-center rounded-full border border-gray-200 bg-gray-50 px-2.5 py-0.5 text-xs font-medium text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                {summary.storeName}
+              </span>
+            )}
           </div>
-          <h1 className="mt-1 text-2xl font-bold text-gray-900 dark:text-white">
-            Theo Dõi Tiến Độ Mục Tiêu Kinh Doanh
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">
+            Tiến độ Mục tiêu Kinh doanh
           </h1>
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Theo dõi chi tiết mức độ hoàn thành chỉ tiêu doanh thu sau giảm, số lượng bill và AOV theo từng ngày và từng tuần trong tháng.
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Đối soát mức độ hoàn thành doanh thu sau giảm, số lượng bill và AOV theo từng ngày và từng tuần trong tháng.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Link
             href="/target-settings"
-            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-750"
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 transition hover:bg-gray-50 active:scale-[0.98] dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700"
           >
-            <PencilIcon className="size-4 text-brand-500" />
-            Cài Đặt Target Tháng
+            <PencilIcon className="h-4 w-4 text-brand-500" />
+            <span>Cài đặt Target tháng</span>
           </Link>
           <button
-            onClick={loadProgress}
-            className="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+            type="button"
+            onClick={() => void loadProgress()}
+            disabled={loading}
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-600 active:scale-[0.98] disabled:opacity-50"
           >
-            Làm Mới
+            <BoltIcon className="h-4 w-4" />
+            <span>{loading ? 'Đang tải...' : 'Làm mới'}</span>
           </button>
         </div>
-      </div>
+      </header>
 
       {/* Filter Bar */}
-      <div className="flex flex-wrap items-center gap-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-        <div className="flex items-center gap-2">
-          <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
-            Cửa hàng:
-          </label>
-          <select
-            value={selectedStoreId}
-            onChange={(e) => setSelectedStoreId(e.target.value)}
-            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-          >
-            <option value="">Tất cả cửa hàng (Toàn Brand)</option>
-            {(stores || []).map((s) => (
-              <option key={s.id || (s as any).storeId} value={s.id || (s as any).storeId}>
-                {s.name || (s as any).storeName || `Cửa hàng ${s.id || (s as any).storeId}`}
-              </option>
-            ))}
-          </select>
-        </div>
+      <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:flex lg:flex-wrap lg:items-end lg:justify-between">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:flex lg:items-end lg:gap-4">
+            <div className="min-w-[240px]">
+              <label
+                htmlFor="tp-store-select"
+                className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
+              >
+                Phạm vi cửa hàng
+              </label>
+              <select
+                id="tp-store-select"
+                value={selectedStoreId}
+                onChange={(e) => setSelectedStoreId(e.target.value)}
+                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+              >
+                <option value="">Tất cả cửa hàng (Toàn Brand)</option>
+                {stores.map((s) => {
+                  const id = s.id || (s as unknown as { storeId?: number }).storeId;
+                  const name = s.name || (s as unknown as { storeName?: string }).storeName || `Cửa hàng #${id}`;
+                  return (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
 
-        <div className="flex items-center gap-2">
-          <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
-            Tháng:
-          </label>
-          <select
-            value={selectedMonth}
-            onChange={(e) => setSelectedMonth(Number(e.target.value))}
-            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-          >
-            {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
-              <option key={m} value={m}>
-                Tháng {m}
-              </option>
-            ))}
-          </select>
-        </div>
+            <div>
+              <label
+                htmlFor="tp-month-select"
+                className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
+              >
+                Tháng
+              </label>
+              <select
+                id="tp-month-select"
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+              >
+                {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                  <option key={m} value={m}>
+                    Tháng {m}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-        <div className="flex items-center gap-2">
-          <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
-            Năm:
-          </label>
-          <select
-            value={selectedYear}
-            onChange={(e) => setSelectedYear(Number(e.target.value))}
-            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-          >
-            {[currentYear - 1, currentYear, currentYear + 1].map((y) => (
-              <option key={y} value={y}>
-                Năm {y}
-              </option>
-            ))}
-          </select>
+            <div>
+              <label
+                htmlFor="tp-year-select"
+                className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
+              >
+                Năm
+              </label>
+              <select
+                id="tp-year-select"
+                value={selectedYear}
+                onChange={(e) => setSelectedYear(Number(e.target.value))}
+                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+              >
+                {[currentYear - 1, currentYear, currentYear + 1].map((y) => (
+                  <option key={y} value={y}>
+                    Năm {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {summary && (
+            <div className="flex flex-wrap items-center gap-3 text-xs text-gray-600 dark:text-gray-400">
+              <span>
+                Thời gian trôi qua:{' '}
+                <strong className="font-semibold tabular-nums text-gray-900 dark:text-white">
+                  {summary.elapsedDays}/{summary.daysInMonth} ngày ({timeProgressPercent}%)
+                </strong>
+              </span>
+              {requiredDailyPace > 0 && (
+                <span className="rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1 dark:border-gray-700 dark:bg-gray-800">
+                  Cần chạy TB:{' '}
+                  <strong className="font-semibold tabular-nums text-brand-600 dark:text-brand-400">
+                    {formatVnd(requiredDailyPace)}/ngày
+                  </strong>
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* KPI Cards Bento Grid */}
-      {summary && (
+      {/* KPI Strip */}
+      {loading && !summary ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {/* Card 1: Doanh Thu Sau Giảm */}
-          <div className="flex flex-col justify-between rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+          {[1, 2, 3, 4].map((n) => (
+            <div
+              key={n}
+              className="h-44 animate-pulse rounded-xl border border-gray-200 bg-gray-100 dark:border-gray-800 dark:bg-gray-800/60"
+            />
+          ))}
+        </div>
+      ) : summary ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Card 1: Doanh thu sau giảm */}
+          <div className="flex flex-col justify-between rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
             <div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  Doanh Thu Sau Giảm
-                </span>
-                <div className="rounded-lg bg-brand-50 p-2 text-brand-600 dark:bg-brand-950/40 dark:text-brand-400">
-                  <DollarLineIcon className="size-4" />
-                </div>
+              <div className="flex items-center justify-between text-xs font-medium text-gray-500 dark:text-gray-400">
+                <span>Doanh thu sau giảm</span>
+                <DollarLineIcon className="h-4 w-4 text-brand-500" />
               </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="text-2xl font-black text-gray-900 dark:text-white">
-                  {formatVnd(summary.actualRevenue)}
-                </span>
+              <div className="mt-2.5 text-2xl font-bold tracking-tight tabular-nums text-gray-900 dark:text-white">
+                {formatVnd(summary.actualRevenue)}
               </div>
               <div className="mt-1 flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
-                <span>Mục tiêu: {formatVnd(summary.targetRevenue)}</span>
+                <span className="tabular-nums">Mục tiêu: {formatVnd(summary.targetRevenue)}</span>
                 <span
-                  className={`font-semibold ${
+                  className={`font-semibold tabular-nums ${
                     summary.revenueCompletionRate >= 100
-                      ? 'text-green-600 dark:text-green-400'
+                      ? 'text-emerald-600 dark:text-emerald-400'
                       : 'text-brand-600 dark:text-brand-400'
                   }`}
                 >
                   {summary.revenueCompletionRate}%
                 </span>
               </div>
-
-              {/* Progress Bar */}
-              <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
                 <div
-                  className={`h-full rounded-full transition-all duration-500 ${
-                    summary.revenueCompletionRate >= 100
-                      ? 'bg-green-500'
-                      : 'bg-brand-500'
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    summary.revenueCompletionRate >= 100 ? 'bg-emerald-500' : 'bg-brand-500'
                   }`}
-                  style={{
-                    width: `${Math.min(100, Math.max(0, summary.revenueCompletionRate))}%`,
-                  }}
+                  style={{ width: `${Math.min(100, Math.max(0, summary.revenueCompletionRate))}%` }}
                 />
               </div>
             </div>
 
-            <div className="mt-4 pt-3 border-t border-gray-100 text-xs text-gray-500 dark:border-gray-800/80">
+            <div className="mt-4 border-t border-gray-100 pt-3 text-xs tabular-nums dark:border-gray-800">
               {summary.remainingRevenue > 0 ? (
-                <span className="text-red-500 font-medium">
+                <span className="font-medium text-red-600 dark:text-red-400">
                   Còn thiếu: {formatVnd(summary.remainingRevenue)}
                 </span>
               ) : (
-                <span className="text-green-600 font-semibold">
-                  Đã vượt chỉ tiêu: {formatVnd(Math.abs(summary.actualRevenue - summary.targetRevenue))}
+                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                  Vượt mục tiêu: +{formatVnd(Math.abs(summary.actualRevenue - summary.targetRevenue))}
                 </span>
               )}
             </div>
           </div>
 
-          {/* Card 2: Số Lượng Bill */}
-          <div className="flex flex-col justify-between rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+          {/* Card 2: Số lượng Bill */}
+          <div className="flex flex-col justify-between rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
             <div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  Số Lượng Bill
-                </span>
-                <div className="rounded-lg bg-emerald-50 p-2 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
-                  <BoxCubeIcon className="size-4" />
-                </div>
+              <div className="flex items-center justify-between text-xs font-medium text-gray-500 dark:text-gray-400">
+                <span>Số lượng bill</span>
+                <BoxCubeIcon className="h-4 w-4 text-gray-400" />
               </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="text-2xl font-black text-gray-900 dark:text-white">
+              <div className="mt-2.5 flex items-baseline gap-1.5">
+                <span className="text-2xl font-bold tracking-tight tabular-nums text-gray-900 dark:text-white">
                   {formatNumber(summary.actualOrderCount)}
                 </span>
                 <span className="text-xs text-gray-500">bill</span>
               </div>
               <div className="mt-1 flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
-                <span>Mục tiêu: {formatNumber(summary.targetOrderCount)} bill</span>
+                <span className="tabular-nums">Mục tiêu: {formatNumber(summary.targetOrderCount)} bill</span>
                 <span
-                  className={`font-semibold ${
+                  className={`font-semibold tabular-nums ${
                     summary.orderCompletionRate >= 100
-                      ? 'text-green-600 dark:text-green-400'
-                      : 'text-emerald-600 dark:text-emerald-400'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-brand-600 dark:text-brand-400'
                   }`}
                 >
                   {summary.orderCompletionRate}%
                 </span>
               </div>
-
-              {/* Progress Bar */}
-              <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
                 <div
-                  className={`h-full rounded-full transition-all duration-500 ${
-                    summary.orderCompletionRate >= 100
-                      ? 'bg-green-500'
-                      : 'bg-emerald-500'
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    summary.orderCompletionRate >= 100 ? 'bg-emerald-500' : 'bg-brand-500'
                   }`}
-                  style={{
-                    width: `${Math.min(100, Math.max(0, summary.orderCompletionRate))}%`,
-                  }}
+                  style={{ width: `${Math.min(100, Math.max(0, summary.orderCompletionRate))}%` }}
                 />
               </div>
             </div>
 
-            <div className="mt-4 pt-3 border-t border-gray-100 text-xs text-gray-500 dark:border-gray-800/80">
+            <div className="mt-4 border-t border-gray-100 pt-3 text-xs tabular-nums dark:border-gray-800">
               {summary.remainingOrders > 0 ? (
-                <span className="text-amber-500 font-medium">
+                <span className="font-medium text-amber-700 dark:text-amber-400">
                   Còn thiếu: {formatNumber(summary.remainingOrders)} bill
                 </span>
               ) : (
-                <span className="text-green-600 font-semibold">
-                  Đã vượt: {formatNumber(Math.abs(summary.actualOrderCount - summary.targetOrderCount))} bill
+                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                  Vượt mục tiêu: +{formatNumber(Math.abs(summary.actualOrderCount - summary.targetOrderCount))} bill
                 </span>
               )}
             </div>
           </div>
 
-          {/* Card 3: AOV Mục Tiêu vs Thực Tế */}
-          <div className="flex flex-col justify-between rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+          {/* Card 3: AOV */}
+          <div className="flex flex-col justify-between rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
             <div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  Giá Trị TB Đơn (AOV)
-                </span>
-                <div className="rounded-lg bg-amber-50 p-2 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400">
-                  <PieChartIcon className="size-4" />
-                </div>
+              <div className="flex items-center justify-between text-xs font-medium text-gray-500 dark:text-gray-400">
+                <span>Giá trị trung bình đơn (AOV)</span>
+                <PieChartIcon className="h-4 w-4 text-gray-400" />
               </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="text-2xl font-black text-gray-900 dark:text-white">
-                  {formatVnd(summary.actualAov)}
-                </span>
+              <div className="mt-2.5 text-2xl font-bold tracking-tight tabular-nums text-gray-900 dark:text-white">
+                {formatVnd(summary.actualAov)}
               </div>
-              <div className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              <div className="mt-1 text-xs tabular-nums text-gray-500 dark:text-gray-400">
                 Mục tiêu: {formatVnd(summary.targetAov)}
               </div>
             </div>
 
-            <div className="mt-4 pt-3 border-t border-gray-100 text-xs dark:border-gray-800/80">
+            <div className="mt-4 border-t border-gray-100 pt-3 text-xs tabular-nums dark:border-gray-800">
               {summary.actualAov >= summary.targetAov ? (
-                <span className="font-semibold text-green-600">
+                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
                   Đạt AOV (+{formatVnd(summary.actualAov - summary.targetAov)})
                 </span>
               ) : (
-                <span className="font-medium text-amber-500">
-                  Thấp hơn MT (-{formatVnd(summary.targetAov - summary.actualAov)})
+                <span className="font-medium text-amber-700 dark:text-amber-400">
+                  Thấp hơn mục tiêu (-{formatVnd(summary.targetAov - summary.actualAov)})
                 </span>
               )}
             </div>
           </div>
 
-          {/* Card 4: Hiệu Suất Đạt Chỉ Tiêu */}
-          <div className="flex flex-col justify-between rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+          {/* Card 4: Hiệu suất ngày / tuần */}
+          <div className="flex flex-col justify-between rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
             <div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  Hiệu Suất Ngày / Tuần
-                </span>
-                <div className="rounded-lg bg-purple-50 p-2 text-purple-600 dark:bg-purple-950/40 dark:text-purple-400">
-                  <ShootingStarIcon className="size-4" />
-                </div>
+              <div className="flex items-center justify-between text-xs font-medium text-gray-500 dark:text-gray-400">
+                <span>Hiệu suất ngày &amp; tuần</span>
+                <ShootingStarIcon className="h-4 w-4 text-brand-500" />
               </div>
-              <div className="mt-3 flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-lg bg-green-50 px-2.5 py-1 text-base font-bold text-green-700 dark:bg-green-950/40 dark:text-green-400">
-                  <CheckLineIcon className="size-4" />
-                  {summary.achievedDays} Đạt
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-sm font-bold tabular-nums text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                  <CheckLineIcon className="h-4 w-4" />
+                  <span>{summary.achievedDays} đạt</span>
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-2.5 py-1 text-base font-bold text-red-700 dark:bg-red-950/40 dark:text-red-400">
-                  <CloseLineIcon className="size-4" />
-                  {summary.missedDays} Chưa đạt
+                <span className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-2.5 py-1 text-sm font-bold tabular-nums text-red-700 dark:bg-red-950/40 dark:text-red-300">
+                  <CloseLineIcon className="h-4 w-4" />
+                  <span>{summary.missedDays} thiếu</span>
                 </span>
               </div>
-              <div className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                Đã tính {summary.elapsedDays}/{summary.daysInMonth} ngày trong tháng
+              <div className="mt-2 text-xs tabular-nums text-gray-500 dark:text-gray-400">
+                Đã đối soát {summary.elapsedDays}/{summary.daysInMonth} ngày
               </div>
             </div>
 
-            <div className="mt-4 pt-3 border-t border-gray-100 text-xs font-semibold text-purple-600 dark:border-gray-800/80 dark:text-purple-400">
-              Đạt {summary.achievedWeeks}/{summary.totalWeeks} Tuần Mục Tiêu
+            <div className="mt-4 border-t border-gray-100 pt-3 text-xs font-medium tabular-nums text-gray-700 dark:border-gray-800 dark:text-gray-300">
+              Hoàn thành{' '}
+              <span className="font-semibold text-brand-600 dark:text-brand-400">
+                {summary.achievedWeeks}/{summary.totalWeeks} tuần
+              </span>{' '}
+              mục tiêu
             </div>
           </div>
         </div>
-      )}
+      ) : null}
 
-      {/* Tabs Switcher */}
-      <div className="flex border-b border-gray-200 dark:border-gray-800">
-        <button
-          onClick={() => setActiveTab('daily')}
-          className={`flex items-center gap-2 border-b-2 px-5 py-3 text-sm font-semibold transition ${
-            activeTab === 'daily'
-              ? 'border-brand-500 text-brand-600 dark:text-brand-400'
-              : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'
-          }`}
-        >
-          <span>Chi Tiết Theo Ngày (Daily View)</span>
-          <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-400">
-            {dailyBreakdown.length} ngày
-          </span>
-        </button>
+      {/* Tabs & Table Filter Row */}
+      <div className="flex flex-col gap-3 border-b border-gray-200 dark:border-gray-800 sm:flex-row sm:items-center sm:justify-between">
+        <nav aria-label="Chế độ xem chi tiết" className="flex gap-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab('daily')}
+            className={`inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold whitespace-nowrap transition ${
+              activeTab === 'daily'
+                ? 'border-brand-500 text-brand-600 dark:text-brand-400'
+                : 'border-transparent text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
+            }`}
+          >
+            <CalenderIcon className="h-4 w-4" />
+            <span>Theo ngày</span>
+            <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium tabular-nums text-gray-600 dark:bg-gray-800 dark:text-gray-400">
+              {dailyBreakdown.length}
+            </span>
+          </button>
 
-        <button
-          onClick={() => setActiveTab('weekly')}
-          className={`flex items-center gap-2 border-b-2 px-5 py-3 text-sm font-semibold transition ${
-            activeTab === 'weekly'
-              ? 'border-brand-500 text-brand-600 dark:text-brand-400'
-              : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'
-          }`}
-        >
-          <span>Chi Tiết Theo Tuần (Weekly View)</span>
-          <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-400">
-            {weeklyBreakdown.length} tuần
-          </span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('weekly')}
+            className={`inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold whitespace-nowrap transition ${
+              activeTab === 'weekly'
+                ? 'border-brand-500 text-brand-600 dark:text-brand-400'
+                : 'border-transparent text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
+            }`}
+          >
+            <PieChartIcon className="h-4 w-4" />
+            <span>Theo tuần</span>
+            <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium tabular-nums text-gray-600 dark:bg-gray-800 dark:text-gray-400">
+              {weeklyBreakdown.length}
+            </span>
+          </button>
+        </nav>
+
+        {activeTab === 'daily' && dailyBreakdown.length > 0 && (
+          <div className="flex items-center gap-1.5 pb-2 sm:pb-0">
+            {(
+              [
+                { id: 'all', label: 'Cả tháng' },
+                { id: 'elapsed', label: 'Đã diễn ra' },
+                { id: 'missed', label: 'Ngày thiếu KPI' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setDailyFilter(opt.id)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  dailyFilter === opt.id
+                    ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300'
+                    : 'text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Tab Content */}
+      {/* Breakdown Content */}
       {loading ? (
-        <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+        <div className="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
           <SkeletonTable rows={10} columns={8} />
         </div>
       ) : activeTab === 'daily' ? (
-        /* DAILY BREAKDOWN TABLE */
-        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-gray-600 dark:text-gray-400">
-              <thead className="border-b border-gray-200 bg-gray-50/75 text-xs font-semibold uppercase text-gray-700 dark:border-gray-800 dark:bg-gray-800/50 dark:text-gray-300">
-                <tr>
-                  <th className="px-5 py-3.5">Ngày & Thứ</th>
-                  <th className="px-5 py-3.5 text-right">Doanh Thu Sau Giảm</th>
-                  <th className="px-5 py-3.5 text-right">Target Ngày</th>
-                  <th className="px-5 py-3.5 text-right">Chênh Lệch (+/-)</th>
-                  <th className="px-5 py-3.5 text-center">Đánh Giá</th>
-                  <th className="px-5 py-3.5 text-right">Số Bill (Thực tế / MT)</th>
-                  <th className="px-5 py-3.5 text-right">Lệch Bill</th>
-                  <th className="px-5 py-3.5 text-right">AOV Thực Tế</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
-                {dailyBreakdown.map((row) => {
-                  const isToday = row.dateStr === todayStr;
-                  const isPastOrToday =
-                    row.dayNumber <= (summary?.elapsedDays || 0);
+        filteredDaily.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 bg-white px-6 py-14 text-center dark:border-gray-800 dark:bg-gray-900">
+            <p className="text-sm font-semibold text-gray-900 dark:text-white">
+              {dailyBreakdown.length === 0
+                ? `Chưa có dữ liệu mục tiêu cho Tháng ${selectedMonth}/${selectedYear}`
+                : 'Không có ngày nào khớp với bộ lọc hiện tại'}
+            </p>
+            <p className="mt-1 max-w-md text-xs text-gray-500 dark:text-gray-400">
+              {dailyBreakdown.length === 0
+                ? 'Hãy thiết lập chỉ tiêu doanh thu và số lượng đơn tháng để hệ thống tự chia mục tiêu từng ngày.'
+                : 'Thử chuyển về chế độ "Cả tháng" để xem toàn bộ lịch biểu.'}
+            </p>
+            {dailyBreakdown.length === 0 ? (
+              <Link
+                href="/target-settings"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-600"
+              >
+                <span>Thiết lập Target ngay</span>
+                <ArrowRightIcon className="h-3.5 w-3.5" />
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setDailyFilter('all')}
+                className="mt-4 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+              >
+                Xem cả tháng
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm text-gray-600 dark:text-gray-300">
+                <thead className="border-b border-gray-200 bg-gray-50 text-xs font-semibold uppercase text-gray-600 dark:border-gray-800 dark:bg-gray-800/60 dark:text-gray-300">
+                  <tr>
+                    <th className="px-5 py-3.5">Ngày &amp; Thứ</th>
+                    <th className="px-5 py-3.5 text-right">Doanh thu sau giảm</th>
+                    <th className="px-5 py-3.5 text-right">Target ngày</th>
+                    <th className="px-5 py-3.5 text-right">Chênh lệch</th>
+                    <th className="px-5 py-3.5 text-center">Trạng thái</th>
+                    <th className="px-5 py-3.5 text-right">Số bill (TT / MT)</th>
+                    <th className="px-5 py-3.5 text-right">Lệch bill</th>
+                    <th className="px-5 py-3.5 text-right">AOV thực tế</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-200 tabular-nums dark:divide-gray-800">
+                  {filteredDaily.map((row) => {
+                    const isToday = row.dateStr === todayStr;
+                    const isPastOrToday = row.dayNumber <= (summary?.elapsedDays || 0);
 
-                  return (
-                    <tr
-                      key={row.dayNumber}
-                      className={`transition-colors ${
-                        isToday
-                          ? 'bg-brand-50/40 dark:bg-brand-950/20'
-                          : row.isWeekend
-                          ? 'bg-gray-50/30 dark:bg-gray-800/20'
-                          : 'hover:bg-gray-50/50 dark:hover:bg-gray-800/50'
-                      }`}
-                    >
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-gray-900 dark:text-white">
-                            {row.dayNumber < 10
-                              ? `0${row.dayNumber}`
-                              : row.dayNumber}
-                            /{selectedMonth < 10 ? `0${selectedMonth}` : selectedMonth}
-                          </span>
-                          <span
-                            className={`rounded px-1.5 py-0.5 text-xs font-medium ${
-                              row.isWeekend
-                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
-                                : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300'
-                            }`}
-                          >
-                            {row.dayOfWeek}
-                          </span>
-                          {isToday && (
-                            <span className="rounded bg-brand-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                              Hôm nay
+                    return (
+                      <tr
+                        key={row.dayNumber}
+                        className={`transition-colors ${
+                          isToday
+                            ? 'bg-brand-50/50 dark:bg-brand-950/20'
+                            : row.isWeekend
+                            ? 'bg-gray-50/40 dark:bg-gray-800/20'
+                            : 'hover:bg-gray-50/70 dark:hover:bg-gray-800/40'
+                        }`}
+                      >
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-gray-900 dark:text-white">
+                              {row.dayNumber < 10 ? `0${row.dayNumber}` : row.dayNumber}/
+                              {selectedMonth < 10 ? `0${selectedMonth}` : selectedMonth}
                             </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-5 py-3.5 text-right font-bold text-gray-900 dark:text-white">
-                        {formatVnd(row.actualRevenue)}
-                      </td>
-                      <td className="px-5 py-3.5 text-right text-gray-500">
-                        {formatVnd(row.targetRevenue)}
-                      </td>
-                      <td className="px-5 py-3.5 text-right font-semibold">
-                        {row.revenueVariance >= 0 ? (
-                          <span className="text-green-600 dark:text-green-400">
-                            +{formatVnd(row.revenueVariance)}
-                          </span>
-                        ) : (
-                          <span className="text-red-500 dark:text-red-400">
-                            -{formatVnd(Math.abs(row.revenueVariance))}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-5 py-3.5 text-center">
-                        {isPastOrToday ? (
-                          row.isRevenueAchieved ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2.5 py-0.5 text-xs font-bold text-green-700 dark:bg-green-950/40 dark:text-green-400">
-                              <CheckLineIcon className="size-3.5" />
-                              ĐẠT
+                            <span
+                              className={`rounded-md px-1.5 py-0.5 text-xs font-medium ${
+                                row.isWeekend
+                                  ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
+                                  : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300'
+                              }`}
+                            >
+                              {row.dayOfWeek}
+                            </span>
+                            {isToday && (
+                              <span className="rounded-md bg-brand-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                                Hôm nay
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-5 py-3.5 text-right font-semibold text-gray-900 dark:text-white">
+                          {formatVnd(row.actualRevenue)}
+                        </td>
+                        <td className="px-5 py-3.5 text-right text-gray-500 dark:text-gray-400">
+                          {formatVnd(row.targetRevenue)}
+                        </td>
+                        <td className="px-5 py-3.5 text-right font-semibold">
+                          {row.revenueVariance >= 0 ? (
+                            <span className="text-emerald-600 dark:text-emerald-400">
+                              +{formatVnd(row.revenueVariance)}
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-bold text-red-700 dark:bg-red-950/40 dark:text-red-400">
-                              <CloseLineIcon className="size-3.5" />
-                              THIẾU {formatVnd(Math.abs(row.revenueVariance))}
+                            <span className="text-red-600 dark:text-red-400">
+                              -{formatVnd(Math.abs(row.revenueVariance))}
                             </span>
-                          )
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5 text-center">
+                          {isPastOrToday ? (
+                            row.isRevenueAchieved ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                <CheckLineIcon className="h-3.5 w-3.5" />
+                                <span>Đạt</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300">
+                                <CloseLineIcon className="h-3.5 w-3.5" />
+                                <span>Thiếu {formatVnd(Math.abs(row.revenueVariance))}</span>
+                              </span>
+                            )
+                          ) : (
+                            <span className="text-xs text-gray-400">Chưa diễn ra</span>
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5 text-right">
+                          <span className="font-semibold text-gray-900 dark:text-white">
+                            {row.actualOrderCount}
+                          </span>{' '}
+                          <span className="text-xs text-gray-400">/ {row.targetOrderCount}</span>
+                        </td>
+                        <td className="px-5 py-3.5 text-right font-medium">
+                          {row.orderVariance >= 0 ? (
+                            <span className="text-emerald-600 dark:text-emerald-400">+{row.orderVariance}</span>
+                          ) : (
+                            <span className="text-red-600 dark:text-red-400">{row.orderVariance}</span>
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5 text-right text-gray-700 dark:text-gray-300">
+                          {row.actualAov > 0 ? formatVnd(row.actualAov) : 'Chưa có'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                {summary && (
+                  <tfoot className="border-t-2 border-gray-200 bg-gray-50 font-semibold tabular-nums text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
+                    <tr>
+                      <td className="px-5 py-4">Tổng cộng tháng</td>
+                      <td className="px-5 py-4 text-right text-brand-600 dark:text-brand-400">
+                        {formatVnd(summary.actualRevenue)}
+                      </td>
+                      <td className="px-5 py-4 text-right text-gray-600 dark:text-gray-300">
+                        {formatVnd(summary.targetRevenue)}
+                      </td>
+                      <td className="px-5 py-4 text-right">
+                        {summary.actualRevenue >= summary.targetRevenue ? (
+                          <span className="text-emerald-600 dark:text-emerald-400">
+                            +{formatVnd(summary.actualRevenue - summary.targetRevenue)}
+                          </span>
                         ) : (
-                          <span className="text-xs text-gray-400">Chưa diễn ra</span>
+                          <span className="text-red-600 dark:text-red-400">
+                            -{formatVnd(summary.targetRevenue - summary.actualRevenue)}
+                          </span>
                         )}
                       </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <span className="font-semibold text-gray-900 dark:text-white">
-                          {row.actualOrderCount}
-                        </span>{' '}
-                        <span className="text-xs text-gray-400">
-                          / {row.targetOrderCount}
+                      <td className="px-5 py-4 text-center">
+                        <span className="rounded-full bg-brand-500 px-3 py-1 text-xs font-semibold text-white">
+                          {summary.achievedDays}/{summary.elapsedDays} ngày đạt
                         </span>
                       </td>
-                      <td className="px-5 py-3.5 text-right font-medium">
-                        {row.orderVariance >= 0 ? (
-                          <span className="text-green-600">
-                            +{row.orderVariance}
+                      <td className="px-5 py-4 text-right">
+                        {formatNumber(summary.actualOrderCount)} / {formatNumber(summary.targetOrderCount)}
+                      </td>
+                      <td className="px-5 py-4 text-right">
+                        {summary.actualOrderCount - summary.targetOrderCount >= 0 ? (
+                          <span className="text-emerald-600 dark:text-emerald-400">
+                            +{summary.actualOrderCount - summary.targetOrderCount}
                           </span>
                         ) : (
-                          <span className="text-red-500">
-                            {row.orderVariance}
+                          <span className="text-red-600 dark:text-red-400">
+                            {summary.actualOrderCount - summary.targetOrderCount}
                           </span>
                         )}
                       </td>
-                      <td className="px-5 py-3.5 text-right text-gray-700 dark:text-gray-300">
-                        {row.actualAov > 0 ? formatVnd(row.actualAov) : '—'}
-                      </td>
+                      <td className="px-5 py-4 text-right">{formatVnd(summary.actualAov)}</td>
                     </tr>
-                  );
-                })}
-              </tbody>
-              {summary && (
-                <tfoot className="border-t-2 border-gray-300 bg-gray-50/90 font-bold text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
-                  <tr>
-                    <td className="px-5 py-4">TỔNG CỘNG THÁNG</td>
-                    <td className="px-5 py-4 text-right text-brand-600 dark:text-brand-400">
-                      {formatVnd(summary.actualRevenue)}
-                    </td>
-                    <td className="px-5 py-4 text-right text-gray-600 dark:text-gray-300">
-                      {formatVnd(summary.targetRevenue)}
-                    </td>
-                    <td className="px-5 py-4 text-right">
-                      {summary.actualRevenue >= summary.targetRevenue ? (
-                        <span className="text-green-600">
-                          +{formatVnd(summary.actualRevenue - summary.targetRevenue)}
-                        </span>
-                      ) : (
-                        <span className="text-red-500">
-                          -{formatVnd(summary.targetRevenue - summary.actualRevenue)}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-5 py-4 text-center">
-                      <span className="rounded-full bg-brand-500 px-3 py-1 text-xs text-white">
-                        {summary.achievedDays}/{summary.elapsedDays} Ngày Đạt
-                      </span>
-                    </td>
-                    <td className="px-5 py-4 text-right">
-                      {formatNumber(summary.actualOrderCount)} / {formatNumber(summary.targetOrderCount)}
-                    </td>
-                    <td className="px-5 py-4 text-right">
-                      {summary.actualOrderCount - summary.targetOrderCount >= 0 ? (
-                        <span className="text-green-600">
-                          +{summary.actualOrderCount - summary.targetOrderCount}
-                        </span>
-                      ) : (
-                        <span className="text-red-500">
-                          {summary.actualOrderCount - summary.targetOrderCount}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-5 py-4 text-right">
-                      {formatVnd(summary.actualAov)}
-                    </td>
-                  </tr>
-                </tfoot>
-              )}
-            </table>
+                  </tfoot>
+                )}
+              </table>
+            </div>
           </div>
+        )
+      ) : weeklyBreakdown.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 bg-white px-6 py-14 text-center dark:border-gray-800 dark:bg-gray-900">
+          <p className="text-sm font-semibold text-gray-900 dark:text-white">
+            Chưa có dữ liệu tổng hợp theo tuần cho Tháng {selectedMonth}/{selectedYear}
+          </p>
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            Hãy kiểm tra cấu hình Target tháng để xem báo cáo theo tuần.
+          </p>
         </div>
       ) : (
-        /* WEEKLY BREAKDOWN TABLE */
-        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
+        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-gray-600 dark:text-gray-400">
-              <thead className="border-b border-gray-200 bg-gray-50/75 text-xs font-semibold uppercase text-gray-700 dark:border-gray-800 dark:bg-gray-800/50 dark:text-gray-300">
+            <table className="w-full text-left text-sm text-gray-600 dark:text-gray-300">
+              <thead className="border-b border-gray-200 bg-gray-50 text-xs font-semibold uppercase text-gray-600 dark:border-gray-800 dark:bg-gray-800/60 dark:text-gray-300">
                 <tr>
-                  <th className="px-6 py-4">Tuần Trong Tháng</th>
-                  <th className="px-6 py-4 text-right">Doanh Thu Sau Giảm</th>
-                  <th className="px-6 py-4 text-right">Target Tuần</th>
-                  <th className="px-6 py-4 text-right">Chênh Lệch (+/-)</th>
-                  <th className="px-6 py-4 text-center">Đánh Giá Tuần</th>
-                  <th className="px-6 py-4 text-right">Số Bill (Thực tế / MT)</th>
-                  <th className="px-6 py-4 text-right">AOV Tuần</th>
+                  <th className="px-6 py-4">Tuần trong tháng</th>
+                  <th className="px-6 py-4 text-right">Doanh thu sau giảm</th>
+                  <th className="px-6 py-4 text-right">Target tuần</th>
+                  <th className="px-6 py-4 text-right">Chênh lệch</th>
+                  <th className="px-6 py-4 text-center">Trạng thái tuần</th>
+                  <th className="px-6 py-4 text-right">Số bill (TT / MT)</th>
+                  <th className="px-6 py-4 text-right">AOV tuần</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
+              <tbody className="divide-y divide-gray-200 tabular-nums dark:divide-gray-800">
                 {weeklyBreakdown.map((row) => (
-                  <tr
-                    key={row.weekNumber}
-                    className="hover:bg-gray-50/50 transition-colors dark:hover:bg-gray-800/50"
-                  >
-                    <td className="px-6 py-4">
-                      <span className="font-bold text-gray-900 dark:text-white">
-                        {row.weekLabel}
-                      </span>
+                  <tr key={row.weekNumber} className="transition-colors hover:bg-gray-50/70 dark:hover:bg-gray-800/40">
+                    <td className="px-6 py-4 font-semibold text-gray-900 dark:text-white">
+                      {row.weekLabel}
                     </td>
-                    <td className="px-6 py-4 text-right font-bold text-gray-900 dark:text-white">
+                    <td className="px-6 py-4 text-right font-semibold text-gray-900 dark:text-white">
                       {formatVnd(row.actualRevenue)}
                     </td>
-                    <td className="px-6 py-4 text-right text-gray-500">
+                    <td className="px-6 py-4 text-right text-gray-500 dark:text-gray-400">
                       {formatVnd(row.targetRevenue)}
                     </td>
                     <td className="px-6 py-4 text-right font-semibold">
                       {row.revenueVariance >= 0 ? (
-                        <span className="text-green-600 dark:text-green-400">
+                        <span className="text-emerald-600 dark:text-emerald-400">
                           +{formatVnd(row.revenueVariance)}
                         </span>
                       ) : (
-                        <span className="text-red-500 dark:text-red-400">
+                        <span className="text-red-600 dark:text-red-400">
                           -{formatVnd(Math.abs(row.revenueVariance))}
                         </span>
                       )}
                     </td>
                     <td className="px-6 py-4 text-center">
                       {row.isRevenueAchieved ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-3 py-1 text-xs font-bold text-green-700 dark:bg-green-950/40 dark:text-green-400">
-                          <CheckLineIcon className="size-4" />
-                          ĐẠT CHỈ TIÊU
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                          <CheckLineIcon className="h-3.5 w-3.5" />
+                          <span>Đạt chỉ tiêu</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-700 dark:bg-red-950/40 dark:text-red-400">
-                          <CloseLineIcon className="size-4" />
-                          THIẾU {formatVnd(Math.abs(row.revenueVariance))}
+                        <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300">
+                          <CloseLineIcon className="h-3.5 w-3.5" />
+                          <span>Thiếu {formatVnd(Math.abs(row.revenueVariance))}</span>
                         </span>
                       )}
                     </td>
@@ -629,12 +737,10 @@ export default function SalesTargetProgressPage() {
                       <span className="font-semibold text-gray-900 dark:text-white">
                         {formatNumber(row.actualOrderCount)}
                       </span>{' '}
-                      <span className="text-xs text-gray-400">
-                        / {formatNumber(row.targetOrderCount)}
-                      </span>
+                      <span className="text-xs text-gray-400">/ {formatNumber(row.targetOrderCount)}</span>
                     </td>
                     <td className="px-6 py-4 text-right font-medium text-gray-700 dark:text-gray-300">
-                      {row.actualAov > 0 ? formatVnd(row.actualAov) : '—'}
+                      {row.actualAov > 0 ? formatVnd(row.actualAov) : 'Chưa có'}
                     </td>
                   </tr>
                 ))}
