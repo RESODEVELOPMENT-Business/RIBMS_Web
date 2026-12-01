@@ -74,6 +74,8 @@ export interface DistrictRevenueItem {
 export type TrendGranularity = 'Day' | 'Week' | 'Month' | 'Year' | 'None';
 
 export interface SalesDashboardData {
+  /** Present when the API supports separating Grab and Shopee orders. */
+  platformRevenue?: PlatformRevenueSection;
   revenue: SalesRevenueSection;
   invoices: InvoiceCountSection;
   paymentMethodRevenues: PaymentMethodRevenue[];
@@ -81,6 +83,17 @@ export interface SalesDashboardData {
   comparison?: PeriodComparisonSection | null;
   trend?: TrendSection | null;
   districtRevenues?: DistrictRevenueItem[] | null;
+}
+
+export interface PlatformSalesSection {
+  revenue: SalesRevenueSection;
+  invoices: InvoiceCountSection;
+  paymentMethodRevenues: PaymentMethodRevenue[];
+}
+
+export interface PlatformRevenueSection {
+  grab: PlatformSalesSection;
+  shopee: PlatformSalesSection;
 }
 
 export interface TopStoreRevenueItem {

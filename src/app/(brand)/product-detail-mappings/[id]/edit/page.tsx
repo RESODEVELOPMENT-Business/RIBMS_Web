@@ -10,7 +10,8 @@ import { getProductPricesBySource, saveProductPricesBySource } from '@/services/
 import { useAuthStore } from '@/store/authStore';
 import { SourceOrder } from '@/types/sourceOrder';
 
-export default function EditProductDetailMappingPage({ params }: { params: { id: string } }) {
+export default function EditProductDetailMappingPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = React.use(params);
   const router = useRouter();
   const [mapping, setMapping] = useState<any>(null);
   const [products, setProducts] = useState<any[]>([]);
@@ -22,13 +23,13 @@ export default function EditProductDetailMappingPage({ params }: { params: { id:
 
   useEffect(() => {
     fetchData();
-  }, [params.id]);
+  }, [id]);
 
   const fetchData = async () => {
     try {
       const brandId = useAuthStore.getState().user?.brandId ? Number(useAuthStore.getState().user?.brandId) : 1;
       const [mappingRes, productsRes, storesRes, sourcesRes] = await Promise.all([
-        getProductDetailMappingById(params.id, brandId),
+        getProductDetailMappingById(id, brandId),
         getProducts(1, 1000),
         getStores(1, 1000, brandId),
         getSourceOrders(brandId),
@@ -91,7 +92,7 @@ export default function EditProductDetailMappingPage({ params }: { params: { id:
     };
     
     try {
-      await updateProductDetailMapping(Number(params.id), payload);
+      await updateProductDetailMapping(Number(id), payload);
 
       // Save channel prices batch
       const sourcePriceItems = Object.entries(channelPrices).map(([srcId, val]) => ({

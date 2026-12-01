@@ -24,10 +24,18 @@ import { useDashboardFilters } from './hooks/useDashboardFilters';
 import {
   buildScopeHeaderRows,
   exportSheetsToExcel,
+  type ExcelSheet,
 } from './utils/excelExport';
+import { buildPlatformRevenueSheets } from './utils/platformRevenueExport';
 
 const formatVND = (value: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
+
+const platformRevenueMetrics = [
+  { label: 'Doanh thu trước giảm giá', key: 'totalAmountBeforeDiscount' },
+  { label: 'Tổng giảm giá', key: 'totalDiscount' },
+  { label: 'Doanh thu thực tế', key: 'actualRevenue' },
+] as const;
 
 export default function SalesDashboardPage() {
   const filters = useDashboardFilters();
@@ -68,9 +76,9 @@ export default function SalesDashboardPage() {
         selectedStoreIds.length > 0 ? selectedStoreIds : null,
       );
       setDashboardData(res?.data ?? null);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to fetch sales dashboard:', err);
-      toast.error(err.message || 'Không thể tải dữ liệu báo cáo doanh thu');
+      toast.error(err instanceof Error && err.message ? err.message : 'Không thể tải dữ liệu báo cáo doanh thu');
       setDashboardData(null);
     } finally {
       setLoading(false);
@@ -81,6 +89,13 @@ export default function SalesDashboardPage() {
     if (!dashboardData?.paymentMethodRevenues) return 0;
     return dashboardData.paymentMethodRevenues.reduce((acc, c) => acc + c.amount, 0);
   }, [dashboardData]);
+
+  const platforms = dashboardData?.platformRevenue
+    ? [
+        { name: 'Grab', data: dashboardData.platformRevenue.grab },
+        { name: 'Shopee', data: dashboardData.platformRevenue.shopee },
+      ]
+    : [];
 
   const handleExport = () => {
     if (!dashboardData) return;
@@ -116,7 +131,7 @@ export default function SalesDashboardPage() {
             { 'Chỉ số': 'Tiêu Thẻ TV (Cty bù trả CH)', 'Giá trị (VND)': dashboardData.cardSettlement.memberCreditSpentAmount },
           ]
         : []),
-    ] as Record<string, any>[];
+    ] as Record<string, string | number>[];
 
     const paymentRows = dashboardData.paymentMethodRevenues.map((pm) => ({
       'Phương thức': pm.paymentTypeName,
@@ -125,7 +140,7 @@ export default function SalesDashboardPage() {
       'Tỷ lệ (%)': totalPaymentSum > 0 ? Number(((pm.amount / totalPaymentSum) * 100).toFixed(2)) : 0,
     }));
 
-    const sheets: any[] = [
+    const sheets: ExcelSheet[] = [
       {
         name: 'Tổng quan',
         rows: buildScopeHeaderRows({
@@ -137,6 +152,7 @@ export default function SalesDashboardPage() {
       },
       { name: 'Chi tiết doanh thu', rows: summaryRows },
       { name: 'Phương thức thanh toán', rows: paymentRows },
+      ...buildPlatformRevenueSheets(dashboardData.platformRevenue),
     ];
 
     if (dashboardData.trend) {
@@ -307,6 +323,53 @@ export default function SalesDashboardPage() {
             </div>
           </div>
 
+          {dashboardData.platformRevenue && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <section aria-labelledby="platform-revenue-title" className="min-w-0 bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl shadow-xl shadow-gray-100/30 dark:shadow-none p-4 sm:p-6">
+                <h2 id="platform-revenue-title" className="text-lg font-bold text-gray-800 dark:text-white mb-6">Doanh thu từ nền tảng</h2>
+                <div className="divide-y divide-gray-100 dark:divide-gray-800/80">
+                  {platformRevenueMetrics.map((metric) => (
+                    <div key={metric.key} className="py-4 first:pt-0 last:pb-0">
+                      <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{metric.label}</h3>
+                      {metric.key === 'actualRevenue' && (
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">Chưa trừ phí nền tảng và marketing</p>
+                      )}
+                      <dl className="space-y-3">
+                        {platforms.map(({ name, data }) => (
+                          <div key={name} className="flex items-baseline justify-between gap-3">
+                            <dt className="text-sm text-gray-500 dark:text-gray-400">{name}</dt>
+                            <dd className={`text-right tabular-nums font-bold ${metric.key === 'actualRevenue'
+                              ? 'text-xl text-emerald-600 dark:text-emerald-400'
+                              : metric.key === 'totalDiscount'
+                                ? 'text-lg text-red-500 dark:text-red-400'
+                                : 'text-lg text-gray-800 dark:text-gray-200'}`}>
+                              {metric.key === 'totalDiscount' && data.revenue.totalDiscount > 0 ? '-' : ''}{formatVND(data.revenue[metric.key])}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section aria-labelledby="platform-invoices-title" className="min-w-0 bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl shadow-xl shadow-gray-100/30 dark:shadow-none p-4 sm:p-6">
+                <h2 id="platform-invoices-title" className="text-lg font-bold text-gray-800 dark:text-white mb-6">Tổng số hóa đơn từ nền tảng</h2>
+                <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">Tổng số hóa đơn</h3>
+                <dl className="divide-y divide-gray-100 dark:divide-gray-800/80">
+                  {platforms.map(({ name, data }) => (
+                    <div key={name} className="flex items-baseline justify-between gap-3 py-4 first:pt-0">
+                      <dt className="text-sm text-gray-500 dark:text-gray-400">{name}</dt>
+                      <dd className="text-2xl font-extrabold text-indigo-600 dark:text-indigo-400 tabular-nums text-right">
+                        {data.invoices.total.toLocaleString('vi-VN')} <span className="text-sm font-medium text-gray-500 dark:text-gray-400">hóa đơn</span>
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            </div>
+          )}
+
           {/* Payment methods */}
           <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl shadow-xl shadow-gray-100/30 dark:shadow-none p-6 relative overflow-hidden">
             <div className="absolute -top-12 -right-12 w-48 h-48 bg-brand-500/5 rounded-full blur-3xl pointer-events-none" />
@@ -393,6 +456,40 @@ export default function SalesDashboardPage() {
               </div>
             )}
           </div>
+
+          {dashboardData.platformRevenue && (
+            <section aria-labelledby="platform-payments-title" className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl p-4 sm:p-6 shadow-sm">
+              <h2 id="platform-payments-title" className="text-lg font-bold text-gray-800 dark:text-white mb-6">Thanh toán từ nền tảng</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {platforms.map(({ name, data }) => {
+                  const total = data.paymentMethodRevenues.reduce((sum, payment) => sum + payment.amount, 0);
+                  return (
+                    <div key={name} className="min-w-0">
+                      <h3 className="font-semibold text-gray-800 dark:text-gray-200 mb-3">{name}</h3>
+                      {data.paymentMethodRevenues.length === 0 ? (
+                        <p className="text-sm text-gray-500 dark:text-gray-400">0 giao dịch</p>
+                      ) : (
+                        <dl className="space-y-3">
+                          {data.paymentMethodRevenues.map((payment) => (
+                            <div key={payment.paymentType} className="flex items-start justify-between gap-3 text-sm">
+                              <dt className="text-gray-600 dark:text-gray-300">
+                                {payment.paymentTypeName}
+                                <span className="block text-xs text-gray-500 dark:text-gray-400">{payment.transactionCount} giao dịch</span>
+                              </dt>
+                              <dd className="text-right tabular-nums font-semibold">
+                                {formatVND(payment.amount)}
+                                <span className="block text-xs font-normal text-gray-500 dark:text-gray-400">{(total > 0 ? payment.amount / total * 100 : 0).toFixed(1)}%</span>
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           <CardSettlementSummaryCard
             settlement={dashboardData.cardSettlement}

@@ -58,7 +58,7 @@ export interface SlotDimensionSpec {
   note: string;
 }
 
-export const slotDimensionSpecs: Record<string, SlotDimensionSpec> = {
+const slotDimensionSpecs: Record<string, SlotDimensionSpec> = {
   hero: {
     recommended: '1000 × 870 px',
     minSize: '650 × 566 px',
@@ -138,7 +138,7 @@ export const slotDimensionSpecs: Record<string, SlotDimensionSpec> = {
   },
 };
 
-export function getSlotDimensionSpec(groupKey: string, contentKey?: string): SlotDimensionSpec {
+function getSlotDimensionSpec(groupKey: string, contentKey?: string): SlotDimensionSpec {
   if (contentKey && slotDimensionSpecs[contentKey]) {
     return slotDimensionSpecs[contentKey];
   }
