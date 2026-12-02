@@ -8,6 +8,7 @@ import StoreDateFilter from '../components/StoreDateFilter';
 import ExportExcelButton from '../components/ExportExcelButton';
 import { useStoreDashboardFilters } from '../hooks/useStoreDashboardFilters';
 import { buildScopeHeaderRows, exportSheetsToExcel } from '../utils/excelExport';
+import { ReportTable, ReportTableColumn } from '@/components/sales-dashboard/ReportTable';
 
 const formatVND = (v: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(v);
@@ -105,7 +106,7 @@ export default function StoreProfitReportPage() {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 text-gray-800 dark:text-gray-100">
+    <div className="w-full space-y-6 text-gray-800 dark:text-gray-100">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-brand-600 to-indigo-600 dark:from-brand-400 dark:to-indigo-400 bg-clip-text text-transparent">
@@ -155,38 +156,53 @@ export default function StoreProfitReportPage() {
           </div>
 
           {data.sauGiam.operatingCosts.length > 0 && (
-            <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl shadow-sm p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-bold">Chi phí vận hành theo loại</h2>
-                <span className="text-xs text-gray-400">Tổng: {formatVND(data.sauGiam.operatingCostTotal)} • {data.sauGiam.operatingCosts.length} danh mục</span>
-              </div>
-              <div className="overflow-x-auto rounded-lg border border-gray-100 dark:border-gray-800">
-                <table className="min-w-full divide-y divide-gray-100 dark:divide-gray-800 text-sm">
-                  <thead className="bg-gray-50 dark:bg-gray-800/50">
-                    <tr>
-                      <th className="px-4 py-2.5 text-left font-bold text-gray-500 uppercase">Loại chi phí</th>
-                      <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase">Số mục</th>
-                      <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase">Tổng chi</th>
-                      <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase">Tỷ trọng</th>
-                      <th className="px-4 py-2.5 text-center font-bold text-gray-500 uppercase">Marketing</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {data.sauGiam.operatingCosts.map((c) => (
-                      <tr key={c.categoryId} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/20">
-                        <td className="px-4 py-2.5 font-semibold text-gray-700 dark:text-gray-200">{c.categoryName}</td>
-                        <td className="px-4 py-2.5 text-right text-gray-600">{c.costCount}</td>
-                        <td className="px-4 py-2.5 text-right text-rose-600 dark:text-rose-400 font-bold">-{formatVND(c.total)}</td>
-                        <td className="px-4 py-2.5 text-right text-brand-600 dark:text-brand-400 font-semibold">{c.sharePercent.toFixed(2)}%</td>
-                        <td className="px-4 py-2.5 text-center">
-                          {c.isMarketing && <span className="text-[11px] px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 dark:bg-purple-950/30 dark:text-purple-300">MKT</span>}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <ReportTable
+              tableId="store.profit-report.costs"
+              title="Chi phí vận hành theo loại"
+              subtitle={`Tổng: ${formatVND(data.sauGiam.operatingCostTotal)} • ${data.sauGiam.operatingCosts.length} danh mục`}
+              data={data.sauGiam.operatingCosts}
+              rowKey={(c) => c.categoryId}
+              columns={[
+                {
+                  key: 'categoryName',
+                  label: 'Loại chi phí',
+                  cellClassName: 'font-semibold text-gray-700 dark:text-gray-200',
+                  render: (c) => c.categoryName,
+                },
+                {
+                  key: 'costCount',
+                  label: 'Số mục',
+                  align: 'right',
+                  cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+                  render: (c) => c.costCount,
+                },
+                {
+                  key: 'total',
+                  label: 'Tổng chi',
+                  align: 'right',
+                  cellClassName: 'text-rose-600 dark:text-rose-400 font-bold tabular-nums',
+                  render: (c) => `-${formatVND(c.total)}`,
+                },
+                {
+                  key: 'sharePercent',
+                  label: 'Tỷ trọng',
+                  align: 'right',
+                  cellClassName: 'text-brand-600 dark:text-brand-400 font-semibold tabular-nums',
+                  render: (c) => `${c.sharePercent.toFixed(2)}%`,
+                },
+                {
+                  key: 'isMarketing',
+                  label: 'Marketing',
+                  align: 'center',
+                  render: (c) =>
+                    c.isMarketing ? (
+                      <span className="text-[11px] px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 dark:bg-purple-950/30 dark:text-purple-300">
+                        MKT
+                      </span>
+                    ) : null,
+                },
+              ] satisfies ReportTableColumn<ProfitReportData['sauGiam']['operatingCosts'][number]>[]}
+            />
           )}
 
           <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl shadow-sm p-6">
@@ -205,128 +221,167 @@ export default function StoreProfitReportPage() {
   );
 }
 
-function ProductProfitTable({ rows, title }: { rows: any[]; title: string }) {
+function ProductProfitTable({ rows, title }: { rows: ProfitReportData['topProfitableProducts']; title: string }) {
   return (
-    <div>
-      <h3 className="text-base font-bold text-gray-800 dark:text-gray-100 mb-3">{title}</h3>
-      {rows.length === 0 ? (
-        <p className="text-sm text-gray-500 dark:text-gray-400 py-6 text-center">Không có dữ liệu.</p>
-      ) : (
-        <div className="overflow-x-auto rounded-lg border border-gray-100 dark:border-gray-800">
-          <table className="min-w-full divide-y divide-gray-100 dark:divide-gray-800 text-sm">
-            <thead className="bg-gray-50 dark:bg-gray-800/50">
-              <tr>
-                <th className="px-4 py-2.5 text-center font-bold text-gray-500 uppercase w-12">#</th>
-                <th className="px-4 py-2.5 text-left font-bold text-gray-500 uppercase">Sản phẩm</th>
-                <th className="px-4 py-2.5 text-left font-bold text-gray-500 uppercase">Nhóm</th>
-                <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase">SL</th>
-                <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase">Doanh thu</th>
-                <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase">COGS</th>
-                <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase">Lợi nhuận</th>
-                <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase">Margin</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-              {rows.map((p, idx) => {
-                const isHighMargin = p.grossMargin >= 70;
-                return (
-                  <tr
-                    key={p.productId}
-                    className={`hover:bg-gray-50/80 dark:hover:bg-gray-800/40 ${
-                      p.missingCogs
-                        ? 'hover:bg-gray-50/50 dark:hover:bg-gray-800/20'
-                        : isHighMargin
-                        ? 'bg-emerald-50/40 dark:bg-emerald-950/20'
-                        : 'bg-rose-50/40 dark:bg-rose-950/20'
-                    }`}
-                  >
-                    <td className="px-4 py-2.5 text-center text-gray-500">{idx + 1}</td>
-                    <td className="px-4 py-2.5">
-                      <div className="font-semibold text-gray-800 dark:text-gray-100">{p.productName}</div>
-                      {p.productCode && <div className="text-xs text-gray-400">{p.productCode}</div>}
-                    </td>
-                    <td className="px-4 py-2.5 text-gray-600">{p.categoryName}</td>
-                    <td className="px-4 py-2.5 text-right text-gray-600">{formatNumber(p.quantity)}</td>
-                    <td className="px-4 py-2.5 text-right">{formatVND(p.revenue)}</td>
-                    <td className="px-4 py-2.5 text-right text-amber-600">{formatVND(p.cogs)}</td>
-                    <td className={`px-4 py-2.5 text-right font-bold ${p.grossProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                      {formatVND(p.grossProfit)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-bold">
-                      {p.missingCogs ? (
-                        <span className="text-gray-400">—</span>
-                      ) : (
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ${
-                          isHighMargin
-                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300'
-                            : 'bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300'
-                        }`}>
-                          {p.grossMargin.toFixed(2)}%
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+    <ReportTable
+      tableId="store.profit-report.products"
+      title={title}
+      data={rows}
+      rowKey={(p) => p.productId}
+      emptyDescription="Không có dữ liệu."
+      rowClassName={(p) =>
+        p.missingCogs
+          ? ''
+          : p.grossMargin >= 70
+          ? 'bg-emerald-50/40 dark:bg-emerald-950/20'
+          : 'bg-rose-50/40 dark:bg-rose-950/20'
+      }
+      columns={[
+        {
+          key: 'rank',
+          label: '#',
+          align: 'center',
+          headerClassName: 'w-12',
+          cellClassName: 'text-gray-500',
+          render: (_p, idx) => idx + 1,
+        },
+        {
+          key: 'productName',
+          label: 'Sản phẩm',
+          render: (p) => (
+            <div>
+              <div className="font-semibold text-gray-800 dark:text-gray-100">{p.productName}</div>
+              {p.productCode && <div className="text-xs text-gray-400">{p.productCode}</div>}
+            </div>
+          ),
+        },
+        {
+          key: 'categoryName',
+          label: 'Nhóm',
+          cellClassName: 'text-gray-600 dark:text-gray-300',
+          render: (p) => p.categoryName,
+        },
+        {
+          key: 'quantity',
+          label: 'SL',
+          align: 'right',
+          cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+          render: (p) => formatNumber(p.quantity),
+        },
+        {
+          key: 'revenue',
+          label: 'Doanh thu',
+          align: 'right',
+          cellClassName: 'tabular-nums',
+          render: (p) => formatVND(p.revenue),
+        },
+        {
+          key: 'cogs',
+          label: 'COGS',
+          align: 'right',
+          cellClassName: 'text-amber-600 dark:text-amber-400 tabular-nums',
+          render: (p) => formatVND(p.cogs),
+        },
+        {
+          key: 'grossProfit',
+          label: 'Lợi nhuận',
+          align: 'right',
+          cellClassName: (p) =>
+            `font-bold tabular-nums ${p.grossProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`,
+          render: (p) => formatVND(p.grossProfit),
+        },
+        {
+          key: 'grossMargin',
+          label: 'Margin',
+          align: 'right',
+          cellClassName: 'font-bold tabular-nums',
+          render: (p) =>
+            p.missingCogs ? (
+              <span className="text-gray-400">—</span>
+            ) : (
+              <span
+                className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ${
+                  p.grossMargin >= 70
+                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300'
+                    : 'bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300'
+                }`}
+              >
+                {p.grossMargin.toFixed(2)}%
+              </span>
+            ),
+        },
+      ] satisfies ReportTableColumn<ProfitReportData['topProfitableProducts'][number]>[]}
+    />
   );
 }
 
-function CategoryTable({ rows }: { rows: any[] }) {
-  if (rows.length === 0) {
-    return <p className="text-sm text-gray-500 dark:text-gray-400 py-6 text-center">Không có dữ liệu.</p>;
-  }
+function CategoryTable({ rows }: { rows: ProfitReportData['categoryProfits'] }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-gray-100 dark:border-gray-800">
-      <table className="min-w-full divide-y divide-gray-100 dark:divide-gray-800 text-sm">
-        <thead className="bg-gray-50 dark:bg-gray-800/50">
-          <tr>
-            <th className="px-4 py-2.5 text-left font-bold text-gray-500 uppercase">Nhóm</th>
-            <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase">SL</th>
-            <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase">Doanh thu</th>
-            <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase">COGS</th>
-            <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase">Lợi nhuận</th>
-            <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase">Margin</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-          {rows.map((c) => {
-            const isHighMargin = c.grossMargin >= 70;
-            return (
-              <tr
-                key={c.categoryName}
-                className={`hover:bg-gray-50/80 dark:hover:bg-gray-800/40 ${
-                  isHighMargin
-                    ? 'bg-emerald-50/40 dark:bg-emerald-950/20'
-                    : 'bg-rose-50/40 dark:bg-rose-950/20'
-                }`}
-              >
-                <td className="px-4 py-2.5 font-semibold text-gray-700 dark:text-gray-200">{c.categoryName}</td>
-                <td className="px-4 py-2.5 text-right text-gray-600">{formatNumber(c.quantity)}</td>
-                <td className="px-4 py-2.5 text-right">{formatVND(c.revenue)}</td>
-                <td className="px-4 py-2.5 text-right text-amber-600">{formatVND(c.cogs)}</td>
-                <td className={`px-4 py-2.5 text-right font-bold ${c.grossProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                  {formatVND(c.grossProfit)}
-                </td>
-                <td className="px-4 py-2.5 text-right font-bold">
-                  <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ${
-                    isHighMargin
-                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300'
-                      : 'bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300'
-                  }`}>
-                    {c.grossMargin.toFixed(2)}%
-                  </span>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <ReportTable
+      tableId="store.profit-report.categories"
+      data={rows}
+      rowKey={(c) => c.categoryName}
+      emptyDescription="Không có dữ liệu."
+      rowClassName={(c) =>
+        c.grossMargin >= 70
+          ? 'bg-emerald-50/40 dark:bg-emerald-950/20'
+          : 'bg-rose-50/40 dark:bg-rose-950/20'
+      }
+      columns={[
+        {
+          key: 'categoryName',
+          label: 'Nhóm',
+          cellClassName: 'font-semibold text-gray-700 dark:text-gray-200',
+          render: (c) => c.categoryName,
+        },
+        {
+          key: 'quantity',
+          label: 'SL',
+          align: 'right',
+          cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+          render: (c) => formatNumber(c.quantity),
+        },
+        {
+          key: 'revenue',
+          label: 'Doanh thu',
+          align: 'right',
+          cellClassName: 'tabular-nums',
+          render: (c) => formatVND(c.revenue),
+        },
+        {
+          key: 'cogs',
+          label: 'COGS',
+          align: 'right',
+          cellClassName: 'text-amber-600 dark:text-amber-400 tabular-nums',
+          render: (c) => formatVND(c.cogs),
+        },
+        {
+          key: 'grossProfit',
+          label: 'Lợi nhuận',
+          align: 'right',
+          cellClassName: (c) =>
+            `font-bold tabular-nums ${c.grossProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`,
+          render: (c) => formatVND(c.grossProfit),
+        },
+        {
+          key: 'grossMargin',
+          label: 'Margin',
+          align: 'right',
+          cellClassName: 'font-bold tabular-nums',
+          render: (c) => (
+            <span
+              className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ${
+                c.grossMargin >= 70
+                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300'
+                  : 'bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300'
+              }`}
+            >
+              {c.grossMargin.toFixed(2)}%
+            </span>
+          ),
+        },
+      ] satisfies ReportTableColumn<ProfitReportData['categoryProfits'][number]>[]}
+    />
   );
 }
 

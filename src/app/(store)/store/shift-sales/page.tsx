@@ -23,6 +23,12 @@ function getTodayString(): string {
 const formatVND = (value: number): string =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
 
+const platformRevenueMetrics = [
+  { label: 'Doanh thu trước giảm giá', key: 'totalAmountBeforeDiscount' },
+  { label: 'Tổng giảm giá', key: 'totalDiscount' },
+  { label: 'Doanh thu thực tế', key: 'actualRevenue' },
+] as const;
+
 // ── Inline Components ────────────────────────────────────────────────
 
 function InvoiceBar({
@@ -293,8 +299,15 @@ export default function ShiftSalesDashboardPage() {
     }
   };
 
+  const platforms = dashboardData?.platformRevenue
+    ? [
+        { name: 'Grab', data: dashboardData.platformRevenue.grab },
+        { name: 'Shopee', data: dashboardData.platformRevenue.shopee },
+      ]
+    : [];
+
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 text-gray-800 dark:text-gray-100">
+    <div className="w-full space-y-6 text-gray-800 dark:text-gray-100">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5">
         <div>
@@ -323,6 +336,53 @@ export default function ShiftSalesDashboardPage() {
               delivery={dashboardData.invoices.delivery}
             />
           </div>
+          {dashboardData.platformRevenue && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <section aria-labelledby="platform-revenue-title" className="min-w-0 bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl shadow-xl shadow-gray-100/30 dark:shadow-none p-4 sm:p-6">
+                <h2 id="platform-revenue-title" className="text-lg font-bold text-gray-800 dark:text-white mb-6">Doanh thu từ nền tảng</h2>
+                <div className="divide-y divide-gray-100 dark:divide-gray-800/80">
+                  {platformRevenueMetrics.map((metric) => (
+                    <div key={metric.key} className="py-4 first:pt-0 last:pb-0">
+                      <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{metric.label}</h3>
+                      {metric.key === 'actualRevenue' && (
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">Chưa trừ phí nền tảng và marketing</p>
+                      )}
+                      <dl className="space-y-3">
+                        {platforms.map(({ name, data }) => (
+                          <div key={name} className="flex items-baseline justify-between gap-3">
+                            <dt className="text-sm text-gray-500 dark:text-gray-400">{name}</dt>
+                            <dd className={`text-right tabular-nums font-bold ${metric.key === 'actualRevenue'
+                              ? 'text-xl text-emerald-600 dark:text-emerald-400'
+                              : metric.key === 'totalDiscount'
+                                ? 'text-lg text-red-500 dark:text-red-400'
+                                : 'text-lg text-gray-800 dark:text-gray-200'}`}>
+                              {metric.key === 'totalDiscount' && data.revenue.totalDiscount > 0 ? '-' : ''}{formatVND(data.revenue[metric.key])}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section aria-labelledby="platform-invoices-title" className="min-w-0 bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl shadow-xl shadow-gray-100/30 dark:shadow-none p-4 sm:p-6">
+                <h2 id="platform-invoices-title" className="text-lg font-bold text-gray-800 dark:text-white mb-6">Tổng số hóa đơn từ nền tảng</h2>
+                <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">Tổng số hóa đơn</h3>
+                <dl className="divide-y divide-gray-100 dark:divide-gray-800/80">
+                  {platforms.map(({ name, data }) => (
+                    <div key={name} className="flex items-baseline justify-between gap-3 py-4 first:pt-0">
+                      <dt className="text-sm text-gray-500 dark:text-gray-400">{name}</dt>
+                      <dd className="text-2xl font-extrabold text-indigo-600 dark:text-indigo-400 tabular-nums text-right">
+                        {data.invoices.total.toLocaleString('vi-VN')} <span className="text-sm font-medium text-gray-500 dark:text-gray-400">hóa đơn</span>
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            </div>
+          )}
+
           <PaymentMethodsCard paymentMethods={dashboardData.paymentMethodRevenues} />
           <CardSettlementSummaryCard
             settlement={dashboardData.cardSettlement}

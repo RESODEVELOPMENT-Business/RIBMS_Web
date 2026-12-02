@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   getProfitForecast,
@@ -15,6 +15,9 @@ import {
   buildScopeHeaderRows,
   exportSheetsToExcel,
 } from '../utils/excelExport';
+import ReportTable, { type ReportTableColumn } from '@/components/sales-dashboard/ReportTable';
+
+type ForecastCostRow = ProfitForecastData['costBreakdown'][number];
 
 const formatVND = (v: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(v || 0);
@@ -169,8 +172,51 @@ export default function ProfitForecastPage() {
     ]);
   };
 
+  const costColumns = useMemo<ReportTableColumn<ForecastCostRow>[]>(
+    () => [
+      {
+        key: 'categoryName',
+        label: 'Loại chi phí',
+        align: 'left',
+        sticky: true,
+        render: (c) => (
+          <>
+            {c.categoryName}
+            {c.isMarketing && (
+              <span className="ml-2 px-1.5 py-0.5 rounded text-xs bg-pink-100 text-pink-700">
+                MKT
+              </span>
+            )}
+          </>
+        ),
+      },
+      {
+        key: 'costCount',
+        label: 'Số mục',
+        align: 'right',
+        cellClassName: 'tabular-nums',
+        render: (c) => formatNumber(c.costCount),
+      },
+      {
+        key: 'total',
+        label: 'Thực tế tháng',
+        align: 'right',
+        cellClassName: 'tabular-nums',
+        render: (c) => formatVND(c.total),
+      },
+      {
+        key: 'sharePercent',
+        label: 'Tỷ trọng',
+        align: 'right',
+        cellClassName: 'tabular-nums',
+        render: (c) => `${c.sharePercent}%`,
+      },
+    ],
+    [],
+  );
+
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 text-gray-800 dark:text-gray-100">
+    <div className="w-full space-y-6 text-gray-800 dark:text-gray-100">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-brand-600 to-indigo-600 dark:from-brand-400 dark:to-indigo-400 bg-clip-text text-transparent">
@@ -275,42 +321,24 @@ export default function ProfitForecastPage() {
           </div>
 
           {/* Bảng breakdown chi phí */}
-          <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5">
-            <h2 className="text-lg font-semibold mb-4">Chi phí vận hành tháng này theo danh mục (đã loại NVL)</h2>
-            {data.costBreakdown.length === 0 ? (
+          {data.costBreakdown.length === 0 ? (
+            <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5">
+              <h2 className="text-lg font-semibold mb-2">
+                Chi phí vận hành tháng này theo danh mục (đã loại NVL)
+              </h2>
               <p className="text-sm text-gray-500 dark:text-gray-400">
                 Chưa cấu hình chi phí. Vào trang chi tiết cửa hàng để nhập chi phí hàng tháng.
               </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-gray-500 dark:text-gray-400 border-b dark:border-gray-700">
-                      <th className="py-2 pr-2">Loại chi phí</th>
-                      <th className="py-2 pr-2 text-right">Số mục</th>
-                      <th className="py-2 pr-2 text-right">Thực tế tháng</th>
-                      <th className="py-2 pr-2 text-right">Tỷ trọng</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.costBreakdown.map((c) => (
-                      <tr key={c.categoryId} className="border-b dark:border-gray-700">
-                        <td className="py-2 pr-2">
-                          {c.categoryName}
-                          {c.isMarketing && (
-                            <span className="ml-2 px-1.5 py-0.5 rounded text-xs bg-pink-100 text-pink-700">MKT</span>
-                          )}
-                        </td>
-                        <td className="py-2 pr-2 text-right">{formatNumber(c.costCount)}</td>
-                        <td className="py-2 pr-2 text-right">{formatVND(c.total)}</td>
-                        <td className="py-2 pr-2 text-right">{c.sharePercent}%</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+            </div>
+          ) : (
+            <ReportTable
+              tableId="brand.profit-forecast.costs"
+              title="Chi phí vận hành tháng này theo danh mục (đã loại NVL)"
+              columns={costColumns}
+              data={data.costBreakdown}
+              rowKey={(c) => c.categoryId}
+            />
+          )}
         </>
       )}
     </div>
@@ -318,91 +346,123 @@ export default function ProfitForecastPage() {
 }
 
 function StoreProfitForecastTable({ rows }: { rows: StoreProfitForecastItem[] }) {
+  const columns = useMemo<ReportTableColumn<StoreProfitForecastItem>[]>(
+    () => [
+      {
+        key: 'index',
+        label: '#',
+        align: 'center',
+        hideable: false,
+        headerClassName: 'w-12',
+        cellClassName: 'text-gray-500',
+        render: (_s, idx) => idx + 1,
+      },
+      {
+        key: 'storeName',
+        label: 'Cửa hàng',
+        align: 'left',
+        sticky: true,
+        cellClassName: 'font-semibold text-gray-800 dark:text-gray-100',
+        render: (s) => s.storeName,
+      },
+      {
+        key: 'avgSalesPerDay',
+        label: 'Sale TB/ngày',
+        align: 'right',
+        cellClassName: 'text-gray-700 dark:text-gray-300 tabular-nums',
+        render: (s) => formatVND(s.avgSalesPerDay),
+      },
+      {
+        key: 'profitToDate',
+        label: 'LN Đến HT',
+        align: 'right',
+        cellClassName: (s) =>
+          `font-semibold tabular-nums ${
+            s.profitToDate >= 0
+              ? 'text-emerald-600 dark:text-emerald-400'
+              : 'text-rose-600 dark:text-rose-400'
+          }`,
+        render: (s) => formatVND(s.profitToDate),
+      },
+      {
+        key: 'monthToDateCogs',
+        label: 'COGS (tháng)',
+        align: 'right',
+        cellClassName: 'text-amber-600 dark:text-amber-400 tabular-nums',
+        render: (s) => (
+          <>
+            <div>{formatVND(s.monthToDateCogs)}</div>
+            <div className="text-[11px] text-gray-400 font-normal">~{s.cogsRatioPercent}%</div>
+          </>
+        ),
+      },
+      {
+        key: 'projectedMonthlySales',
+        label: 'DS Dự Kiến',
+        align: 'right',
+        cellClassName: 'font-medium text-brand-600 dark:text-brand-400 tabular-nums',
+        render: (s) => formatVND(s.projectedMonthlySales),
+      },
+      {
+        key: 'projectedCostMonthly',
+        label: 'Tổng CP DK',
+        align: 'right',
+        cellClassName: 'text-amber-700 dark:text-amber-400 tabular-nums',
+        render: (s) => formatVND(s.projectedCostMonthly),
+      },
+      {
+        key: 'projectedProfitMonthly',
+        label: 'LN Dự Kiến (Tháng)',
+        align: 'right',
+        cellClassName: 'font-bold tabular-nums',
+        render: (s) => {
+          const isProfitPositive = s.projectedProfitMonthly >= 0;
+          return (
+            <span
+              className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ${
+                isProfitPositive
+                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300'
+                  : 'bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-300'
+              }`}
+            >
+              {formatVND(s.projectedProfitMonthly)}
+            </span>
+          );
+        },
+      },
+      {
+        key: 'projectedProfitWeekly',
+        label: 'LN Dự Kiến (Tuần)',
+        align: 'right',
+        cellClassName: 'font-medium text-gray-600 dark:text-gray-300 tabular-nums',
+        render: (s) => formatVND(s.projectedProfitWeekly),
+      },
+    ],
+    [],
+  );
+
   if (!rows || rows.length === 0) {
     return null;
   }
 
   return (
-    <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-6 space-y-4 shadow-sm">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-gray-100 dark:border-gray-800 pb-4">
-        <div>
-          <h2 className="text-xl font-bold text-gray-800 dark:text-gray-100">
-            Dự Đoán Lợi Nhuận Theo Cửa Hàng
-          </h2>
-          <p className="text-xs text-gray-400 mt-0.5">
-            Chi tiết MTD thực tế &amp; dự kiến cuối tháng cho từng cửa hàng trong hệ thống.
-          </p>
-        </div>
+    <ReportTable
+      tableId="brand.profit-forecast.stores"
+      title="Dự Đoán Lợi Nhuận Theo Cửa Hàng"
+      subtitle="Chi tiết MTD thực tế & dự kiến cuối tháng cho từng cửa hàng trong hệ thống."
+      toolbarRight={
         <span className="text-xs font-semibold px-3 py-1 rounded-full bg-brand-50 text-brand-600 dark:bg-brand-950/40 dark:text-brand-300">
           {rows.length} cửa hàng
         </span>
-      </div>
-
-      <div className="overflow-x-auto rounded-xl border border-gray-100 dark:border-gray-800">
-        <table className="min-w-full divide-y divide-gray-100 dark:divide-gray-800 text-sm">
-          <thead className="bg-gray-50 dark:bg-gray-800/50">
-            <tr>
-              <th className="px-4 py-3 text-center font-bold text-gray-500 uppercase tracking-wider w-12">#</th>
-              <th className="px-4 py-3 text-left font-bold text-gray-500 uppercase tracking-wider">Cửa hàng</th>
-              <th className="px-4 py-3 text-right font-bold text-gray-500 uppercase tracking-wider">Sale TB/ngày</th>
-              <th className="px-4 py-3 text-right font-bold text-gray-500 uppercase tracking-wider">LN Đến HT</th>
-              <th className="px-4 py-3 text-right font-bold text-gray-500 uppercase tracking-wider">COGS (tháng)</th>
-              <th className="px-4 py-3 text-right font-bold text-gray-500 uppercase tracking-wider">DS Dự Kiến</th>
-              <th className="px-4 py-3 text-right font-bold text-gray-500 uppercase tracking-wider">Tổng CP DK</th>
-              <th className="px-4 py-3 text-right font-bold text-gray-500 uppercase tracking-wider">LN Dự Kiến (Tháng)</th>
-              <th className="px-4 py-3 text-right font-bold text-gray-500 uppercase tracking-wider">LN Dự Kiến (Tuần)</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-            {rows.map((s, idx) => {
-              const isProfitPositive = s.projectedProfitMonthly >= 0;
-              return (
-                <tr
-                  key={s.storeId}
-                  className={`hover:bg-gray-50/80 dark:hover:bg-gray-800/40 transition-colors ${
-                    isProfitPositive
-                      ? 'bg-emerald-50/30 dark:bg-emerald-950/20'
-                      : 'bg-rose-50/30 dark:bg-rose-950/20'
-                  }`}
-                >
-                  <td className="px-4 py-3 text-center text-gray-500">{idx + 1}</td>
-                  <td className="px-4 py-3 font-semibold text-gray-800 dark:text-gray-100">
-                    {s.storeName}
-                  </td>
-                  <td className="px-4 py-3 text-right text-gray-700 dark:text-gray-300">
-                    {formatVND(s.avgSalesPerDay)}
-                  </td>
-                  <td className={`px-4 py-3 text-right font-semibold ${s.profitToDate >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                    {formatVND(s.profitToDate)}
-                  </td>
-                  <td className="px-4 py-3 text-right text-amber-600 dark:text-amber-400">
-                    <div>{formatVND(s.monthToDateCogs)}</div>
-                    <div className="text-[11px] text-gray-400 font-normal">~{s.cogsRatioPercent}%</div>
-                  </td>
-                  <td className="px-4 py-3 text-right font-medium text-brand-600 dark:text-brand-400">
-                    {formatVND(s.projectedMonthlySales)}
-                  </td>
-                  <td className="px-4 py-3 text-right text-amber-700 dark:text-amber-400">
-                    {formatVND(s.projectedCostMonthly)}
-                  </td>
-                  <td className="px-4 py-3 text-right font-bold">
-                    <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ${
-                      isProfitPositive
-                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300'
-                        : 'bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-300'
-                    }`}>
-                      {formatVND(s.projectedProfitMonthly)}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-right font-medium text-gray-600 dark:text-gray-300">
-                    {formatVND(s.projectedProfitWeekly)}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
+      }
+      columns={columns}
+      data={rows}
+      rowKey={(s) => s.storeId}
+      rowClassName={(s) =>
+        s.projectedProfitMonthly >= 0
+          ? 'bg-emerald-50/30 dark:bg-emerald-950/20'
+          : 'bg-rose-50/30 dark:bg-rose-950/20'
+      }
+    />
   );
 }

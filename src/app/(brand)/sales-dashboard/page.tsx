@@ -27,6 +27,9 @@ import {
   type ExcelSheet,
 } from './utils/excelExport';
 import { buildPlatformRevenueSheets } from './utils/platformRevenueExport';
+import ReportTable, { type ReportTableColumn } from '@/components/sales-dashboard/ReportTable';
+
+type DistrictRevenueItem = NonNullable<SalesDashboardData['districtRevenues']>[number];
 
 const formatVND = (value: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
@@ -184,8 +187,59 @@ export default function SalesDashboardPage() {
     exportSheetsToExcel('BC1_TongQuan', sheets);
   };
 
+  const districtColumns = useMemo<ReportTableColumn<DistrictRevenueItem>[]>(
+    () => [
+      {
+        key: 'index',
+        label: '#',
+        align: 'center',
+        hideable: false,
+        headerClassName: 'w-12',
+        cellClassName: 'text-gray-500',
+        render: (_d, idx) => idx + 1,
+      },
+      {
+        key: 'district',
+        label: 'Quận / Khu vực',
+        align: 'left',
+        sticky: true,
+        cellClassName: 'font-semibold text-gray-700 dark:text-gray-200',
+        render: (d) => d.district,
+      },
+      {
+        key: 'storeCount',
+        label: 'Số CH',
+        align: 'right',
+        cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+        render: (d) => d.storeCount,
+      },
+      {
+        key: 'invoiceCount',
+        label: 'Số bill',
+        align: 'right',
+        cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+        render: (d) => d.invoiceCount.toLocaleString('vi-VN'),
+      },
+      {
+        key: 'revenue',
+        label: 'Doanh thu',
+        align: 'right',
+        cellClassName: 'font-bold text-emerald-600 dark:text-emerald-400 tabular-nums',
+        render: (d) => formatVND(d.revenue),
+      },
+      {
+        key: 'sharePercent',
+        label: 'Tỷ trọng',
+        align: 'right',
+        cellClassName: 'text-brand-600 dark:text-brand-400 font-semibold tabular-nums',
+        render: (d) => `${d.sharePercent.toFixed(2)}%`,
+      },
+    ],
+    [],
+  );
+
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 text-gray-800 dark:text-gray-100">
+    <div className="w-full space-y-6 text-gray-800 dark:text-gray-100">
 
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5">
         <div>
@@ -506,41 +560,13 @@ export default function SalesDashboardPage() {
 
           {/* District revenues — only when viewing brand-wide */}
           {dashboardData.districtRevenues && dashboardData.districtRevenues.length > 0 && (
-            <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl shadow-sm p-6">
-              <h2 className="text-lg font-bold mb-4">Doanh thu theo khu vực / quận</h2>
-              <div className="overflow-x-auto rounded-lg border border-gray-100 dark:border-gray-800">
-                <table className="min-w-full divide-y divide-gray-100 dark:divide-gray-800 text-sm">
-                  <thead className="bg-gray-50 dark:bg-gray-800/50">
-                    <tr>
-                      <th className="px-4 py-2.5 text-center font-bold text-gray-500 uppercase w-12">#</th>
-                      <th className="px-4 py-2.5 text-left font-bold text-gray-500 uppercase">Quận / Khu vực</th>
-                      <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase">Số CH</th>
-                      <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase">Số bill</th>
-                      <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase">Doanh thu</th>
-                      <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase">Tỷ trọng</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {dashboardData.districtRevenues.map((d, idx) => (
-                      <tr key={d.district} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/20">
-                        <td className="px-4 py-2.5 text-center text-gray-500">{idx + 1}</td>
-                        <td className="px-4 py-2.5 font-semibold text-gray-700 dark:text-gray-200">{d.district}</td>
-                        <td className="px-4 py-2.5 text-right text-gray-600">{d.storeCount}</td>
-                        <td className="px-4 py-2.5 text-right text-gray-600">
-                          {d.invoiceCount.toLocaleString('vi-VN')}
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-bold text-emerald-600 dark:text-emerald-400">
-                          {formatVND(d.revenue)}
-                        </td>
-                        <td className="px-4 py-2.5 text-right text-brand-600 dark:text-brand-400 font-semibold">
-                          {d.sharePercent.toFixed(2)}%
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <ReportTable
+              tableId="brand.sales-dashboard.overview"
+              title="Doanh thu theo khu vực / quận"
+              columns={districtColumns}
+              data={dashboardData.districtRevenues}
+              rowKey={(d) => d.district}
+            />
           )}
 
         </div>

@@ -20,6 +20,7 @@ export interface OrderItem {
   orderId: number;
   invoiceId: string;
   storeId: number;
+  storeName?: string | null;
   orderStatus: number;
   orderType: number;
   paymentType?: number | null;
@@ -51,24 +52,33 @@ export interface UpdateOrderPayload {
 }
 
 export const getOrders = async (
-  storeId: number,
+  storeId: number | null | undefined,
   page = 1,
   size = 20,
   status?: number | null,
   fromDate?: string | null,
-  toDate?: string | null
+  toDate?: string | null,
+  brandId?: number | null
 ): Promise<{ data: PaginatedResult<OrderItem> }> => {
-  let endpoint = `/orders?storeId=${storeId}&page=${page}&size=${size}`;
+  const params = new URLSearchParams({
+    page: String(page),
+    size: String(size),
+  });
+  if (storeId !== undefined && storeId !== null && storeId > 0) {
+    params.set('storeId', String(storeId));
+  } else if (brandId !== undefined && brandId !== null && brandId > 0) {
+    params.set('brandId', String(brandId));
+  }
   if (status !== undefined && status !== null) {
-    endpoint += `&status=${status}`;
+    params.set('status', String(status));
   }
   if (fromDate) {
-    endpoint += `&fromDate=${fromDate}`;
+    params.set('fromDate', fromDate);
   }
   if (toDate) {
-    endpoint += `&toDate=${toDate}`;
+    params.set('toDate', toDate);
   }
-  return await apiClient(endpoint);
+  return await apiClient(`/orders?${params.toString()}`);
 };
 
 export const updateOrder = async (orderId: number, payload: UpdateOrderPayload) => {

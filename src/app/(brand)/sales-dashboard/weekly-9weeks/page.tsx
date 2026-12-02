@@ -16,6 +16,9 @@ import {
   buildScopeHeaderRows,
   exportSheetsToExcel,
 } from '../utils/excelExport';
+import ReportTable, { type ReportTableColumn } from '@/components/sales-dashboard/ReportTable';
+
+type WeeklyStoreRow = WeeklyBreakdownData['stores'][number];
 
 const ReactApexChart = dynamic(() => import('react-apexcharts'), { ssr: false });
 
@@ -241,8 +244,57 @@ export default function Weekly9WeeksPage() {
     exportSheetsToExcel('Bảng9Tuần', sheets);
   };
 
+  const weeklyColumns = useMemo<ReportTableColumn<WeeklyStoreRow>[]>(() => {
+    if (!data) return [];
+    const storeCol: ReportTableColumn<WeeklyStoreRow> = {
+      key: 'storeName',
+      label: 'Tên cửa hàng',
+      align: 'left',
+      sticky: true,
+      hideable: false,
+      headerClassName: 'min-w-[170px]',
+      cellClassName: 'font-semibold text-gray-700 dark:text-gray-200 whitespace-nowrap',
+      render: (store) => store.storeName,
+      footerClassName: 'text-brand-700 dark:text-brand-300 uppercase tracking-wider text-xs',
+      footerRender: () => 'Tổng',
+    };
+
+    const weekCols: ReportTableColumn<WeeklyStoreRow>[] = data.weeks.map((w, i) => {
+      const { title, dateRange } = parseWeekLabel(w.label);
+      const totalVal = getTotalValue(i, activeTab);
+      const totalPrev = i > 0 ? getTotalValue(i - 1, activeTab) : null;
+
+      return {
+        key: w.weekKey,
+        label: dateRange ? `${title} (${dateRange})` : title,
+        align: 'right',
+        headerClassName: 'min-w-[90px] text-center',
+        headerRender: () => (
+          <div className="flex flex-col items-center justify-center leading-tight">
+            <span>{title}</span>
+            {dateRange && (
+              <span className="font-normal text-emerald-100 text-[10px] mt-0.5">
+                {dateRange}
+              </span>
+            )}
+          </div>
+        ),
+        cellClassName: (store) => {
+          const val = getMetricValue(store, i, activeTab);
+          const prev = i > 0 ? getMetricValue(store, i - 1, activeTab) : null;
+          return `font-medium whitespace-nowrap tabular-nums ${getTrendColor(val, prev)}`;
+        },
+        render: (store) => formatMetric(getMetricValue(store, i, activeTab), activeTab),
+        footerClassName: `font-extrabold whitespace-nowrap tabular-nums ${getTrendColor(totalVal, totalPrev)}`,
+        footerRender: () => formatMetric(totalVal, activeTab),
+      };
+    });
+
+    return [storeCol, ...weekCols];
+  }, [data, activeTab]);
+
   return (
-    <div className="p-6 max-w-full mx-auto space-y-6 text-gray-800 dark:text-gray-100">
+    <div className="w-full space-y-6 text-gray-800 dark:text-gray-100">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-brand-600 to-indigo-600 dark:from-brand-400 dark:to-indigo-400 bg-clip-text text-transparent">
@@ -319,94 +371,31 @@ export default function Weekly9WeeksPage() {
           )}
 
           {/* Matrix table */}
-          <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl shadow-sm overflow-hidden">
-            <div className="flex items-center gap-4 px-5 py-2.5 border-b border-gray-100 dark:border-gray-800 text-xs text-gray-400">
-              <span>So sánh tuần liền kề:</span>
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-green-500 inline-block" />
-                Tăng
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block" />
-                Giảm
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-gray-400 inline-block" />
-                Bằng / Tuần đầu
-              </span>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-sm divide-y divide-gray-100 dark:divide-gray-800">
-                <thead>
-                  <tr className="bg-gray-50 dark:bg-gray-800/50">
-                    <th className="sticky left-0 bg-gray-50 dark:bg-gray-800/50 z-10 px-3 py-3 text-left font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider min-w-[170px]">
-                      Tên cửa hàng
-                    </th>
-                    {data.weeks.map((w) => {
-                      const { title, dateRange } = parseWeekLabel(w.label);
-                      return (
-                        <th
-                          key={w.weekKey}
-                          className="px-1.5 py-2.5 text-center font-bold text-gray-500 dark:text-gray-400 text-[11px] min-w-[90px]"
-                        >
-                          <div className="flex flex-col items-center justify-center leading-tight">
-                            <span>{title}</span>
-                            {dateRange && (
-                              <span className="font-normal text-gray-400 dark:text-gray-500 text-[10px] mt-0.5">
-                                {dateRange}
-                              </span>
-                            )}
-                          </div>
-                        </th>
-                      );
-                    })}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {data.stores.map((store) => (
-                    <tr
-                      key={store.storeId}
-                      className="hover:bg-gray-50/50 dark:hover:bg-gray-800/20 transition-colors"
-                    >
-                      <td className="sticky left-0 bg-white dark:bg-gray-900 z-10 px-3 py-2.5 font-semibold text-gray-700 dark:text-gray-200">
-                        {store.storeName}
-                      </td>
-                      {data.weeks.map((_w, i) => {
-                        const val = getMetricValue(store, i, activeTab);
-                        const prev = i > 0 ? getMetricValue(store, i - 1, activeTab) : null;
-                        return (
-                          <td
-                            key={_w.weekKey}
-                            className={`px-1.5 py-2.5 text-right font-medium whitespace-nowrap ${getTrendColor(val, prev)}`}
-                          >
-                            {formatMetric(val, activeTab)}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                  {/* Totals row */}
-                  <tr className="bg-brand-50/50 dark:bg-brand-950/10 font-bold">
-                    <td className="sticky left-0 bg-brand-50/50 dark:bg-brand-950/10 z-10 px-3 py-3 text-brand-700 dark:text-brand-300 uppercase tracking-wider text-xs">
-                      Tổng
-                    </td>
-                    {data.weeks.map((_w, i) => {
-                      const val = getTotalValue(i, activeTab);
-                      const prev = i > 0 ? getTotalValue(i - 1, activeTab) : null;
-                      return (
-                        <td
-                          key={_w.weekKey}
-                          className={`px-1.5 py-3 text-right font-extrabold whitespace-nowrap ${getTrendColor(val, prev)}`}
-                        >
-                          {formatMetric(val, activeTab)}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <ReportTable
+            tableId="brand.weekly-9weeks"
+            toolbarLeft={
+              <div className="flex flex-wrap items-center gap-4 text-xs text-gray-500 dark:text-gray-400">
+                <span>So sánh tuần liền kề:</span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-full bg-green-500 inline-block" />
+                  Tăng
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block" />
+                  Giảm
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-full bg-gray-400 inline-block" />
+                  Bằng / Tuần đầu
+                </span>
+              </div>
+            }
+            columns={weeklyColumns}
+            data={data.stores}
+            rowKey={(store) => store.storeId}
+            footerRow
+            footerRowClassName="bg-brand-50/50 dark:bg-brand-950/20 font-bold border-t-2 border-gray-200 dark:border-gray-700"
+          />
         </>
       )}
     </div>

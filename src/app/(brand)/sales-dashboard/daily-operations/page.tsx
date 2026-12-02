@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   getDailyOperationsReport,
@@ -14,6 +14,9 @@ import {
   buildScopeHeaderRows,
   exportSheetsToExcel,
 } from '../utils/excelExport';
+import ReportTable, { type ReportTableColumn } from '@/components/sales-dashboard/ReportTable';
+
+type DailyOpRow = DailyOperationsReportData['rows'][number];
 
 const formatVND = (v: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(v || 0);
@@ -158,12 +161,109 @@ export default function DailyOperationsReportPage() {
     ]);
   };
 
-  const slotHeaderCls =
-    'px-3 py-2 text-right font-bold text-gray-500 dark:text-gray-400 uppercase whitespace-nowrap';
-  const cellCls = 'px-3 py-2 text-right tabular-nums whitespace-nowrap';
+  const dailyColumns = useMemo<ReportTableColumn<DailyOpRow>[]>(() => {
+    if (!data) return [];
+    const numCell = 'tabular-nums whitespace-nowrap';
+    return [
+      {
+        key: 'dayLabel',
+        label: 'Thứ',
+        align: 'left',
+        sticky: true,
+        cellClassName: (r) =>
+          `font-semibold ${
+            r.dayOfWeek === 6 || r.dayOfWeek === 7
+              ? 'text-rose-600 dark:text-rose-400'
+              : 'text-gray-700 dark:text-gray-200'
+          }`,
+        render: (r) => r.dayLabel,
+        topSummaryRender: () => 'Tổng kỳ',
+      },
+      {
+        key: 'date',
+        label: 'Ngày',
+        align: 'left',
+        cellClassName: 'whitespace-nowrap text-gray-600 dark:text-gray-300',
+        render: (r) => formatDate(r.date),
+        topSummaryRender: () => '—',
+      },
+      {
+        key: 'slot6To10',
+        label: '6h-10h',
+        align: 'right',
+        cellClassName: numCell,
+        topSummaryClassName: numCell,
+        render: (r) => formatCell(r.slot6To10),
+        topSummaryRender: () => formatCell(data.slot6To10),
+      },
+      {
+        key: 'slot10To14',
+        label: '10h-14h',
+        align: 'right',
+        cellClassName: numCell,
+        topSummaryClassName: numCell,
+        render: (r) => formatCell(r.slot10To14),
+        topSummaryRender: () => formatCell(data.slot10To14),
+      },
+      {
+        key: 'slot14To18',
+        label: '14h-18h',
+        align: 'right',
+        cellClassName: numCell,
+        topSummaryClassName: numCell,
+        render: (r) => formatCell(r.slot14To18),
+        topSummaryRender: () => formatCell(data.slot14To18),
+      },
+      {
+        key: 'slot18To22',
+        label: '18h-22h',
+        align: 'right',
+        cellClassName: numCell,
+        topSummaryClassName: numCell,
+        render: (r) => formatCell(r.slot18To22),
+        topSummaryRender: () => formatCell(data.slot18To22),
+      },
+      {
+        key: 'discount',
+        label: 'Giảm giá',
+        align: 'right',
+        cellClassName: `${numCell} text-rose-600 dark:text-rose-400`,
+        topSummaryClassName: numCell,
+        render: (r) => formatCell(r.discount),
+        topSummaryRender: () => formatCell(data.totalDiscount),
+      },
+      {
+        key: 'netSales',
+        label: 'Tổng DT',
+        align: 'right',
+        cellClassName: `${numCell} font-bold`,
+        topSummaryClassName: `${numCell} font-extrabold`,
+        render: (r) => formatCell(r.netSales),
+        topSummaryRender: () => formatCell(data.netSales),
+      },
+      {
+        key: 'billCount',
+        label: 'TC',
+        align: 'right',
+        cellClassName: numCell,
+        topSummaryClassName: numCell,
+        render: (r) => r.billCount || '',
+        topSummaryRender: () => formatNumber(data.totalBills),
+      },
+      {
+        key: 'averageBill',
+        label: 'TA',
+        align: 'right',
+        cellClassName: numCell,
+        topSummaryClassName: numCell,
+        render: (r) => formatCell(r.averageBill),
+        topSummaryRender: () => formatCell(data.averageBill),
+      },
+    ];
+  }, [data]);
 
   return (
-    <div className="p-6 max-w-[1600px] mx-auto space-y-6 text-gray-800 dark:text-gray-100">
+    <div className="w-full space-y-6 text-gray-800 dark:text-gray-100">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-brand-600 to-indigo-600 dark:from-brand-400 dark:to-indigo-400 bg-clip-text text-transparent">
@@ -235,69 +335,14 @@ export default function DailyOperationsReportPage() {
           </div>
 
           {/* Daily table */}
-          <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-4">
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-sm border-collapse">
-                <thead>
-                  {/* Grand totals row */}
-                  <tr className="bg-amber-50 dark:bg-amber-950/20 text-gray-700 dark:text-gray-200">
-                    <th className="px-3 py-2 text-left font-bold" colSpan={2}>
-                      Tổng kỳ
-                    </th>
-                    <th className={cellCls}>{formatCell(data.slot6To10)}</th>
-                    <th className={cellCls}>{formatCell(data.slot10To14)}</th>
-                    <th className={cellCls}>{formatCell(data.slot14To18)}</th>
-                    <th className={cellCls}>{formatCell(data.slot18To22)}</th>
-                    <th className={cellCls}>{formatCell(data.totalDiscount)}</th>
-                    <th className={`${cellCls} font-extrabold`}>{formatCell(data.netSales)}</th>
-                    <th className={cellCls}>{formatNumber(data.totalBills)}</th>
-                    <th className={cellCls}>{formatCell(data.averageBill)}</th>
-                  </tr>
-                  {/* Column headers */}
-                  <tr className="bg-gray-50 dark:bg-gray-800/50 border-y border-gray-200 dark:border-gray-700">
-                    <th className="px-3 py-2 text-left font-bold text-gray-500 dark:text-gray-400 uppercase">Thứ</th>
-                    <th className="px-3 py-2 text-left font-bold text-gray-500 dark:text-gray-400 uppercase whitespace-nowrap">Ngày</th>
-                    <th className={slotHeaderCls}>6h-10h</th>
-                    <th className={slotHeaderCls}>10h-14h</th>
-                    <th className={slotHeaderCls}>14h-18h</th>
-                    <th className={slotHeaderCls}>18h-22h</th>
-                    <th className={slotHeaderCls}>Giảm giá</th>
-                    <th className={slotHeaderCls}>Tổng DT</th>
-                    <th className={slotHeaderCls}>TC</th>
-                    <th className={slotHeaderCls}>TA</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {data.rows.map((r) => {
-                    const isWeekend = r.dayOfWeek === 6 || r.dayOfWeek === 7;
-                    return (
-                      <tr
-                        key={r.date}
-                        className="hover:bg-gray-50/60 dark:hover:bg-gray-800/30"
-                      >
-                        <td className={`px-3 py-2 font-semibold ${isWeekend ? 'text-rose-600 dark:text-rose-400' : 'text-gray-700 dark:text-gray-200'}`}>
-                          {r.dayLabel}
-                        </td>
-                        <td className="px-3 py-2 whitespace-nowrap text-gray-600 dark:text-gray-300">{formatDate(r.date)}</td>
-                        <td className={cellCls}>{formatCell(r.slot6To10)}</td>
-                        <td className={cellCls}>{formatCell(r.slot10To14)}</td>
-                        <td className={cellCls}>{formatCell(r.slot14To18)}</td>
-                        <td className={cellCls}>{formatCell(r.slot18To22)}</td>
-                        <td className={`${cellCls} text-rose-600 dark:text-rose-400`}>{formatCell(r.discount)}</td>
-                        <td className={`${cellCls} font-bold`}>{formatCell(r.netSales)}</td>
-                        <td className={cellCls}>{r.billCount || ''}</td>
-                        <td className={cellCls}>{formatCell(r.averageBill)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <p className="text-xs text-gray-400 mt-3">
-              Cột khung giờ tính doanh thu thuần theo giờ tạo đơn (đơn ngoài 6h–22h vẫn nằm trong Tổng DT &amp; TC nhưng
-              không vào cột khung giờ). 2 chỉ số lợi nhuận tính theo tháng hiện tại.
-            </p>
-          </div>
+          <ReportTable
+            tableId="brand.daily-operations"
+            subtitle="Cột khung giờ tính doanh thu thuần theo giờ tạo đơn (đơn ngoài 6h–22h vẫn nằm trong Tổng DT & TC nhưng không vào cột khung giờ). 2 chỉ số lợi nhuận tính theo tháng hiện tại."
+            columns={dailyColumns}
+            data={data.rows}
+            rowKey={(r) => r.date}
+            topSummaryRow
+          />
         </>
       )}
     </div>

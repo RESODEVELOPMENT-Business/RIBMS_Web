@@ -75,7 +75,7 @@ export default function ProductViewTable({ items, onOpenRecipeModal }: ProductVi
       </div>
 
       {/* Product Tree Container */}
-      <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden divide-y divide-gray-100 dark:divide-gray-800">
+      <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm overflow-hidden divide-y divide-gray-100 dark:divide-gray-800">
         {items.map((parent) => {
           const isParentExpanded = expandedParents.has(parent.parentProductId);
 

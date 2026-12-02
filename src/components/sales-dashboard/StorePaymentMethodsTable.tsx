@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import type { StorePaymentMethodItem } from '@/services/salesDashboard';
 import { isMemberPaymentMethod } from './CardSettlementSummaryCard';
+import ReportTable, { type ReportTableColumn } from './ReportTable';
 
 interface StorePaymentMethodsTableProps {
   data: StorePaymentMethodItem[];
@@ -109,8 +110,6 @@ export function buildStorePaymentMethodsPivotAndDetailSheets(
 }
 
 export default function StorePaymentMethodsTable({ data }: StorePaymentMethodsTableProps) {
-  const [pageSize, setPageSize] = useState<number>(50);
-
   const paymentMethods = useMemo<UniquePaymentColumn[]>(() => {
     const uniqueMethods = new Map<number, UniquePaymentColumn>();
     data.forEach((store) => {
@@ -133,11 +132,6 @@ export default function StorePaymentMethodsTable({ data }: StorePaymentMethodsTa
       a.paymentTypeName.localeCompare(b.paymentTypeName),
     );
   }, [data]);
-
-  const getPaymentAmount = (row: StorePaymentMethodItem, paymentType: number): number => {
-    const payment = row.paymentMethodRevenues?.find((p) => p.paymentType === paymentType);
-    return payment?.amount ?? 0;
-  };
 
   const totals = useMemo(() => {
     const byPaymentType = new Map<number, number>();
@@ -165,144 +159,120 @@ export default function StorePaymentMethodsTable({ data }: StorePaymentMethodsTa
     };
   }, [data]);
 
-  const visibleData = data.slice(0, pageSize);
+  const columns = useMemo<ReportTableColumn<StorePaymentMethodItem>[]>(() => {
+    const dynamicPaymentCols: ReportTableColumn<StorePaymentMethodItem>[] = paymentMethods.map(
+      (payment) => ({
+        key: `pm_${payment.paymentType}`,
+        label: payment.isMember
+          ? `${payment.paymentTypeName} (Cty trả lại CH)`
+          : payment.paymentTypeName,
+        align: 'right',
+        headerRender: () => (
+          <div>
+            <div>{payment.paymentTypeName}</div>
+            {payment.isMember && (
+              <div className="text-[11px] font-normal text-emerald-100">(Cty trả lại CH)</div>
+            )}
+          </div>
+        ),
+        cellClassName: `tabular-nums whitespace-nowrap ${
+          payment.isMember
+            ? 'font-semibold text-brand-600 dark:text-brand-400'
+            : 'text-gray-600 dark:text-gray-300'
+        }`,
+        render: (row) => {
+          const found = row.paymentMethodRevenues?.find(
+            (p) => p.paymentType === payment.paymentType,
+          );
+          return formatNumber(found?.amount ?? 0);
+        },
+        footerClassName: `tabular-nums ${
+          payment.isMember ? 'text-brand-600 dark:text-brand-400' : ''
+        }`,
+        footerRender: () => formatNumber(totals.byPaymentType.get(payment.paymentType) ?? 0),
+      }),
+    );
+
+    return [
+      {
+        key: 'index',
+        label: 'STT',
+        align: 'center',
+        hideable: false,
+        headerClassName: 'w-16',
+        cellClassName: 'font-medium text-gray-600 dark:text-gray-400 tabular-nums',
+        render: (_row, index) => index + 1,
+        footerRender: () => 'Tổng',
+      },
+      {
+        key: 'storeName',
+        label: 'Cửa hàng',
+        align: 'left',
+        sticky: true,
+        headerClassName: 'min-w-[200px]',
+        cellClassName: 'font-medium text-gray-900 dark:text-gray-100 whitespace-nowrap',
+        render: (row) => row.storeName,
+        footerRender: () => `Tổng cộng (${data.length} cửa hàng)`,
+      },
+      ...dynamicPaymentCols,
+      {
+        key: 'topUpCashAmount',
+        label: 'TM Nạp thẻ',
+        align: 'right',
+        headerClassName: 'bg-[#2f8841]',
+        cellClassName: 'text-amber-700 dark:text-amber-400 tabular-nums whitespace-nowrap',
+        render: (row) => formatNumber(row.topUpCashAmount ?? 0),
+        footerClassName: 'text-amber-700 dark:text-amber-400 tabular-nums',
+        footerRender: () => formatNumber(totals.topUpCash),
+      },
+      {
+        key: 'topUpNonCashAmount',
+        label: 'CK/Khác Nạp thẻ',
+        align: 'right',
+        headerClassName: 'bg-[#2f8841]',
+        cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums whitespace-nowrap',
+        render: (row) => formatNumber(row.topUpNonCashAmount ?? 0),
+        footerClassName: 'tabular-nums',
+        footerRender: () => formatNumber(totals.topUpNonCash),
+      },
+      {
+        key: 'topUpTotalAmount',
+        label: 'Tổng Nạp thẻ',
+        align: 'right',
+        headerClassName: 'bg-[#2f8841]',
+        cellClassName: 'font-semibold text-amber-700 dark:text-amber-400 tabular-nums whitespace-nowrap',
+        render: (row) => formatNumber(row.topUpTotalAmount ?? 0),
+        footerClassName: 'text-amber-700 dark:text-amber-400 tabular-nums',
+        footerRender: () => formatNumber(totals.topUpTotal),
+      },
+      {
+        key: 'totalCashToRemit',
+        label: 'Tổng TM phải nộp',
+        align: 'right',
+        headerClassName: 'bg-[#236f33]',
+        cellClassName:
+          'font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50/40 dark:bg-emerald-950/20 tabular-nums whitespace-nowrap',
+        render: (row) => formatNumber(row.totalCashToRemit ?? 0),
+        footerClassName:
+          'text-emerald-700 dark:text-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/30 tabular-nums',
+        footerRender: () => formatNumber(totals.totalCashToRemit),
+      },
+    ];
+  }, [paymentMethods, totals, data.length]);
 
   return (
-    <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl shadow-sm overflow-hidden">
-      {/* Table Header Controls */}
-      <div className="px-5 py-4 border-b border-gray-200 dark:border-gray-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-          <span>Hiển thị</span>
-          <select
-            value={pageSize}
-            onChange={(e) => setPageSize(Number(e.target.value))}
-            className="border border-gray-300 dark:border-gray-700 rounded-md px-2 py-1 text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          >
-            <option value={10}>10</option>
-            <option value={50}>50</option>
-            <option value={100}>100</option>
-            <option value={500}>500</option>
-          </select>
-          <span>dòng</span>
-        </div>
-        <p className="text-xs text-gray-500 dark:text-gray-400">
-          Cột bán hàng tách riêng với thu hộ Nạp thẻ; Tổng TM phải nộp = TM Bán + TM Nạp thẻ
-        </p>
-      </div>
-
-      {/* Table */}
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm text-left">
-          <thead>
-            <tr className="bg-[#389e4d] text-white font-semibold">
-              <th className="px-4 py-3.5 text-center w-16 rounded-tl-md">STT</th>
-              <th className="px-4 py-3.5 min-w-[200px]">Cửa hàng</th>
-              {paymentMethods.map((payment) => (
-                <th key={payment.paymentType} className="px-4 py-3.5 text-right whitespace-nowrap">
-                  <div>{payment.paymentTypeName}</div>
-                  {payment.isMember && (
-                    <div className="text-[11px] font-normal text-emerald-100">
-                      (Cty trả lại CH)
-                    </div>
-                  )}
-                </th>
-              ))}
-              <th className="px-4 py-3.5 text-right whitespace-nowrap bg-[#2f8841]">
-                TM Nạp thẻ
-              </th>
-              <th className="px-4 py-3.5 text-right whitespace-nowrap bg-[#2f8841]">
-                CK/Khác Nạp thẻ
-              </th>
-              <th className="px-4 py-3.5 text-right whitespace-nowrap bg-[#2f8841]">
-                Tổng Nạp thẻ
-              </th>
-              <th className="px-4 py-3.5 text-right whitespace-nowrap bg-[#236f33] rounded-tr-md">
-                Tổng TM phải nộp
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100 dark:divide-gray-800/80">
-            {visibleData.map((row, index) => (
-              <tr
-                key={row.storeId || index}
-                className="hover:bg-gray-50/80 dark:hover:bg-gray-800/40 transition-colors"
-              >
-                <td className="px-4 py-3.5 text-center font-medium text-gray-600 dark:text-gray-400 tabular-nums">
-                  {index + 1}
-                </td>
-                <td className="px-4 py-3.5 font-medium text-gray-900 dark:text-gray-100">
-                  {row.storeName}
-                </td>
-                {paymentMethods.map((payment) => (
-                  <td
-                    key={payment.paymentType}
-                    className={`px-4 py-3.5 text-right tabular-nums ${
-                      payment.isMember
-                        ? 'font-semibold text-brand-600 dark:text-brand-400'
-                        : 'text-gray-600 dark:text-gray-300'
-                    }`}
-                  >
-                    {formatNumber(getPaymentAmount(row, payment.paymentType))}
-                  </td>
-                ))}
-                <td className="px-4 py-3.5 text-right text-amber-700 dark:text-amber-400 tabular-nums">
-                  {formatNumber(row.topUpCashAmount ?? 0)}
-                </td>
-                <td className="px-4 py-3.5 text-right text-gray-600 dark:text-gray-300 tabular-nums">
-                  {formatNumber(row.topUpNonCashAmount ?? 0)}
-                </td>
-                <td className="px-4 py-3.5 text-right font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
-                  {formatNumber(row.topUpTotalAmount ?? 0)}
-                </td>
-                <td className="px-4 py-3.5 text-right font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50/40 dark:bg-emerald-950/20 tabular-nums">
-                  {formatNumber(row.totalCashToRemit ?? 0)}
-                </td>
-              </tr>
-            ))}
-            {data.length === 0 && (
-              <tr>
-                <td
-                  colSpan={paymentMethods.length + 6}
-                  className="px-4 py-8 text-center text-gray-500 dark:text-gray-400"
-                >
-                  Không có dữ liệu cửa hàng nào trong khoảng thời gian này.
-                </td>
-              </tr>
-            )}
-          </tbody>
-          {data.length > 0 && (
-            <tfoot>
-              <tr className="bg-gray-50 dark:bg-gray-800/60 border-t-2 border-gray-200 dark:border-gray-700 font-bold text-gray-900 dark:text-white">
-                <td className="px-4 py-3.5 text-center" colSpan={2}>
-                  Tổng cộng ({data.length} cửa hàng)
-                </td>
-                {paymentMethods.map((payment) => (
-                  <td
-                    key={payment.paymentType}
-                    className={`px-4 py-3.5 text-right tabular-nums ${
-                      payment.isMember ? 'text-brand-600 dark:text-brand-400' : ''
-                    }`}
-                  >
-                    {formatNumber(totals.byPaymentType.get(payment.paymentType) ?? 0)}
-                  </td>
-                ))}
-                <td className="px-4 py-3.5 text-right text-amber-700 dark:text-amber-400 tabular-nums">
-                  {formatNumber(totals.topUpCash)}
-                </td>
-                <td className="px-4 py-3.5 text-right tabular-nums">
-                  {formatNumber(totals.topUpNonCash)}
-                </td>
-                <td className="px-4 py-3.5 text-right text-amber-700 dark:text-amber-400 tabular-nums">
-                  {formatNumber(totals.topUpTotal)}
-                </td>
-                <td className="px-4 py-3.5 text-right text-emerald-700 dark:text-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/30 tabular-nums">
-                  {formatNumber(totals.totalCashToRemit)}
-                </td>
-              </tr>
-            </tfoot>
-          )}
-        </table>
-      </div>
-    </div>
+    <ReportTable
+      tableId="sales-dashboard.store-payment-methods"
+      subtitle="Cột bán hàng tách riêng với thu hộ Nạp thẻ; Tổng TM phải nộp = TM Bán + TM Nạp thẻ"
+      columns={columns}
+      data={data}
+      rowKey={(row, idx) => row.storeId || idx}
+      paginationMode="client"
+      defaultPageSize={50}
+      pageSizeOptions={[10, 50, 100, 500]}
+      footerRow={data.length > 0}
+      emptyTitle="Không có dữ liệu cửa hàng nào trong khoảng thời gian này."
+      emptyDescription=""
+    />
   );
 }

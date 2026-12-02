@@ -6,6 +6,9 @@ import {
   TopUpReportData,
 } from '@/services/salesDashboard';
 import MemberCardLedgerTab from './MemberCardLedgerTab';
+import ReportTable, { type ReportTableColumn } from './ReportTable';
+
+type SettlementStoreItem = NonNullable<TopUpReportData['storeBreakdown']>[number];
 
 interface StoreOption {
   id?: number;
@@ -184,6 +187,149 @@ export default function MemberCardSettlementView({
     setActiveTab('ledger');
   };
 
+  const settlementColumns = useMemo<ReportTableColumn<SettlementStoreItem>[]>(
+    () => [
+      {
+        key: 'index',
+        label: 'STT',
+        align: 'center',
+        hideable: false,
+        cellClassName: 'text-gray-500 tabular-nums',
+        render: (_s, idx) => idx + 1,
+        footerRender: () => 'Tổng',
+      },
+      {
+        key: 'storeName',
+        label: 'Cửa hàng',
+        align: 'left',
+        sticky: true,
+        cellClassName: 'font-medium text-gray-900 dark:text-gray-100 min-w-[180px]',
+        render: (s) => (
+          <>
+            <div>{s.storeName}</div>
+            {s.districtName && (
+              <div className="text-[11px] text-gray-400">{s.districtName}</div>
+            )}
+          </>
+        ),
+        footerRender: () => `Tổng cộng (${filteredStores.length} cửa hàng)`,
+      },
+      {
+        key: 'salesCashAmount',
+        label: 'TM Bán hàng',
+        align: 'right',
+        cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+        render: (s) => `${formatVnd(s.salesCashAmount)}₫`,
+        footerClassName: 'tabular-nums',
+        footerRender: () => `${formatVnd(tableTotals.salesCash)}₫`,
+      },
+      {
+        key: 'salesNonCashAmount',
+        label: 'CK/Khác Bán hàng',
+        align: 'right',
+        cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+        render: (s) => `${formatVnd(s.salesNonCashAmount)}₫`,
+        footerClassName: 'tabular-nums',
+        footerRender: () => `${formatVnd(tableTotals.salesNonCash)}₫`,
+      },
+      {
+        key: 'topUpCashAmount',
+        label: 'TM Nạp thẻ',
+        align: 'right',
+        cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+        render: (s) => `${formatVnd(s.topUpCashAmount)}₫`,
+        footerClassName: 'tabular-nums',
+        footerRender: () => `${formatVnd(tableTotals.topUpCash)}₫`,
+      },
+      {
+        key: 'topUpNonCashAmount',
+        label: 'CK/Khác Nạp thẻ',
+        align: 'right',
+        cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+        render: (s) => `${formatVnd(s.topUpNonCashAmount)}₫`,
+        footerClassName: 'tabular-nums',
+        footerRender: () => `${formatVnd(tableTotals.topUpNonCash)}₫`,
+      },
+      {
+        key: 'totalCashToRemit',
+        label: 'Tổng TM phải nộp',
+        align: 'right',
+        headerClassName: 'bg-[#236f33]',
+        cellClassName:
+          'font-bold bg-emerald-50/40 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300 tabular-nums',
+        render: (s) => `${formatVnd(s.totalCashToRemit)}₫`,
+        footerClassName:
+          'bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 tabular-nums',
+        footerRender: () => `${formatVnd(tableTotals.totalCashToRemit)}₫`,
+      },
+      {
+        key: 'revenue',
+        label: 'Thực thu Nạp',
+        align: 'right',
+        cellClassName: 'font-semibold text-amber-700 dark:text-amber-400 tabular-nums',
+        render: (s) => (
+          <>
+            <div>{formatVnd(s.revenue)}₫</div>
+            <div className="text-[11px] font-normal text-gray-400">{s.invoices} bill</div>
+          </>
+        ),
+        footerClassName: 'text-amber-700 dark:text-amber-400 tabular-nums',
+        footerRender: () =>
+          `${formatVnd(tableTotals.topUpRev)}₫ (${tableTotals.topUpInvoices})`,
+      },
+      {
+        key: 'salesMemberCreditAmount',
+        label: 'Thực tiêu Thẻ',
+        align: 'right',
+        cellClassName: 'font-semibold text-brand-600 dark:text-brand-400 tabular-nums',
+        render: (s) => `${formatVnd(s.salesMemberCreditAmount)}₫`,
+        footerClassName: 'text-brand-600 dark:text-brand-400 tabular-nums',
+        footerRender: () => `${formatVnd(tableTotals.memberSpent)}₫`,
+      },
+      {
+        key: 'netSettlementDelta',
+        label: 'Chênh lệch bù trừ',
+        align: 'right',
+        cellClassName: (s) => {
+          const delta = s.netSettlementDelta ?? 0;
+          return `font-bold tabular-nums ${
+            delta >= 0
+              ? 'text-emerald-600 dark:text-emerald-400'
+              : 'text-rose-600 dark:text-rose-400'
+          }`;
+        },
+        render: (s) => {
+          const delta = s.netSettlementDelta ?? 0;
+          return `${delta > 0 ? '+' : ''}${formatVnd(delta)}₫`;
+        },
+        footerClassName: `tabular-nums ${
+          tableTotals.delta >= 0
+            ? 'text-emerald-600 dark:text-emerald-400'
+            : 'text-rose-600 dark:text-rose-400'
+        }`,
+        footerRender: () =>
+          `${tableTotals.delta > 0 ? '+' : ''}${formatVnd(tableTotals.delta)}₫`,
+      },
+      {
+        key: 'actions',
+        label: 'Chi tiết',
+        align: 'center',
+        hideable: false,
+        cellClassName: 'whitespace-nowrap',
+        render: (s) => (
+          <button
+            type="button"
+            onClick={() => handleOpenStoreLedger(s.storeId)}
+            className="px-2.5 py-1 text-xs font-semibold rounded-md border border-brand-200 dark:border-brand-800 text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/40 transition"
+          >
+            Xem thẻ
+          </button>
+        ),
+      },
+    ],
+    [filteredStores.length, tableTotals],
+  );
+
   return (
     <div className="space-y-6">
       {/* Tab Bar */}
@@ -332,143 +478,26 @@ export default function MemberCardSettlementView({
           </div>
 
           {/* Store Reconciliation Table */}
-          <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl shadow-xs p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-bold text-gray-900 dark:text-white">
-                  Bảng đối soát tiền nộp &amp; bù trừ thẻ theo cửa hàng
-                </h2>
-                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                  Tổng TM phải nộp = TM Bán hàng + TM Nạp thẻ · Chênh lệch bù trừ = Thực thu Nạp thẻ − Thực tiêu Member Credit
-                </p>
-              </div>
-              {scope === 'brand' && (
-                <input
-                  type="text"
-                  value={storeSearch}
-                  onChange={(e) => setStoreSearch(e.target.value)}
-                  placeholder="Tìm cửa hàng..."
-                  className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 sm:w-64"
-                />
-              )}
-            </div>
-
-            {filteredStores.length === 0 ? (
-              <div className="py-12 text-center text-sm text-gray-500 dark:text-gray-400 border border-dashed border-gray-200 dark:border-gray-800 rounded-lg">
-                Không có dữ liệu bán hàng hoặc nạp thẻ trong khoảng thời gian đã chọn.
-              </div>
-            ) : (
-              <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-800">
-                <table className="w-full text-xs sm:text-sm text-left">
-                  <thead className="bg-gray-50 dark:bg-gray-800/70 text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    <tr>
-                      <th className="px-3 py-3 text-center">STT</th>
-                      <th className="px-3 py-3">Cửa hàng</th>
-                      <th className="px-3 py-3 text-right">TM Bán hàng</th>
-                      <th className="px-3 py-3 text-right">CK/Khác Bán hàng</th>
-                      <th className="px-3 py-3 text-right">TM Nạp thẻ</th>
-                      <th className="px-3 py-3 text-right">CK/Khác Nạp thẻ</th>
-                      <th className="px-3 py-3 text-right bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300">
-                        Tổng TM phải nộp
-                      </th>
-                      <th className="px-3 py-3 text-right">Thực thu Nạp</th>
-                      <th className="px-3 py-3 text-right">Thực tiêu Thẻ</th>
-                      <th className="px-3 py-3 text-right">Chênh lệch bù trừ</th>
-                      <th className="px-3 py-3 text-center">Chi tiết</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {filteredStores.map((s, idx) => {
-                      const delta = s.netSettlementDelta ?? 0;
-                      return (
-                        <tr key={s.storeId} className="hover:bg-gray-50/70 dark:hover:bg-gray-800/40">
-                          <td className="px-3 py-3 text-center text-gray-500 tabular-nums">{idx + 1}</td>
-                          <td className="px-3 py-3 font-medium text-gray-900 dark:text-gray-100 min-w-[180px]">
-                            <div>{s.storeName}</div>
-                            {s.districtName && (
-                              <div className="text-[11px] text-gray-400">{s.districtName}</div>
-                            )}
-                          </td>
-                          <td className="px-3 py-3 text-right text-gray-600 dark:text-gray-300 tabular-nums">
-                            {formatVnd(s.salesCashAmount)}₫
-                          </td>
-                          <td className="px-3 py-3 text-right text-gray-600 dark:text-gray-300 tabular-nums">
-                            {formatVnd(s.salesNonCashAmount)}₫
-                          </td>
-                          <td className="px-3 py-3 text-right text-gray-600 dark:text-gray-300 tabular-nums">
-                            {formatVnd(s.topUpCashAmount)}₫
-                          </td>
-                          <td className="px-3 py-3 text-right text-gray-600 dark:text-gray-300 tabular-nums">
-                            {formatVnd(s.topUpNonCashAmount)}₫
-                          </td>
-                          <td className="px-3 py-3 text-right font-bold bg-emerald-50/40 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300 tabular-nums">
-                            {formatVnd(s.totalCashToRemit)}₫
-                          </td>
-                          <td className="px-3 py-3 text-right font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
-                            <div>{formatVnd(s.revenue)}₫</div>
-                            <div className="text-[11px] font-normal text-gray-400">{s.invoices} bill</div>
-                          </td>
-                          <td className="px-3 py-3 text-right font-semibold text-brand-600 dark:text-brand-400 tabular-nums">
-                            {formatVnd(s.salesMemberCreditAmount)}₫
-                          </td>
-                          <td
-                            className={`px-3 py-3 text-right font-bold tabular-nums ${
-                              delta >= 0
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-rose-600 dark:text-rose-400'
-                            }`}
-                          >
-                            {delta > 0 ? '+' : ''}
-                            {formatVnd(delta)}₫
-                          </td>
-                          <td className="px-3 py-3 text-center whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenStoreLedger(s.storeId)}
-                              className="px-2.5 py-1 text-xs font-semibold rounded-md border border-brand-200 dark:border-brand-800 text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/40 transition"
-                            >
-                              Xem thẻ
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                  <tfoot className="bg-gray-50 dark:bg-gray-800/80 font-bold border-t-2 border-gray-200 dark:border-gray-700 tabular-nums">
-                    <tr>
-                      <td className="px-3 py-3" colSpan={2}>
-                        Tổng cộng ({filteredStores.length} cửa hàng)
-                      </td>
-                      <td className="px-3 py-3 text-right">{formatVnd(tableTotals.salesCash)}₫</td>
-                      <td className="px-3 py-3 text-right">{formatVnd(tableTotals.salesNonCash)}₫</td>
-                      <td className="px-3 py-3 text-right">{formatVnd(tableTotals.topUpCash)}₫</td>
-                      <td className="px-3 py-3 text-right">{formatVnd(tableTotals.topUpNonCash)}₫</td>
-                      <td className="px-3 py-3 text-right bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300">
-                        {formatVnd(tableTotals.totalCashToRemit)}₫
-                      </td>
-                      <td className="px-3 py-3 text-right text-amber-700 dark:text-amber-400">
-                        {formatVnd(tableTotals.topUpRev)}₫ ({tableTotals.topUpInvoices})
-                      </td>
-                      <td className="px-3 py-3 text-right text-brand-600 dark:text-brand-400">
-                        {formatVnd(tableTotals.memberSpent)}₫
-                      </td>
-                      <td
-                        className={`px-3 py-3 text-right ${
-                          tableTotals.delta >= 0
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-rose-600 dark:text-rose-400'
-                        }`}
-                      >
-                        {tableTotals.delta > 0 ? '+' : ''}
-                        {formatVnd(tableTotals.delta)}₫
-                      </td>
-                      <td className="px-3 py-3" />
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            )}
-          </div>
+          <ReportTable
+            tableId="sales-dashboard.member-card-settlement"
+            title="Bảng đối soát tiền nộp & bù trừ thẻ theo cửa hàng"
+            subtitle="Tổng TM phải nộp = TM Bán hàng + TM Nạp thẻ · Chênh lệch bù trừ = Thực thu Nạp thẻ − Thực tiêu Member Credit"
+            columns={settlementColumns}
+            data={filteredStores}
+            rowKey={(s) => s.storeId}
+            search={
+              scope === 'brand'
+                ? {
+                    value: storeSearch,
+                    onChange: setStoreSearch,
+                    placeholder: 'Tìm cửa hàng...',
+                  }
+                : undefined
+            }
+            footerRow={filteredStores.length > 0}
+            emptyTitle="Không có dữ liệu bán hàng hoặc nạp thẻ trong khoảng thời gian đã chọn."
+            emptyDescription=""
+          />
 
           {/* Daily Trend Chart */}
           {report.dailyTrend.length > 0 && (

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   getOperationsReport,
@@ -14,6 +14,9 @@ import {
   buildScopeHeaderRows,
   exportSheetsToExcel,
 } from '../utils/excelExport';
+import ReportTable, { type ReportTableColumn } from '@/components/sales-dashboard/ReportTable';
+
+type StoreOpsPerformanceRow = OperationsReportData['storePerformance'][number];
 
 const formatVND = (v: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(v);
@@ -135,8 +138,80 @@ export default function OperationsReportPage() {
     ]);
   };
 
+  const storePerfColumns = useMemo<ReportTableColumn<StoreOpsPerformanceRow>[]>(
+    () => [
+      {
+        key: 'index',
+        label: '#',
+        align: 'center',
+        hideable: false,
+        headerClassName: 'w-12',
+        cellClassName: 'text-gray-500',
+        render: (_s, idx) => idx + 1,
+      },
+      {
+        key: 'storeName',
+        label: 'Cửa hàng',
+        align: 'left',
+        sticky: true,
+        cellClassName: 'font-semibold text-gray-700 dark:text-gray-200',
+        render: (s) => s.storeName,
+      },
+      {
+        key: 'invoiceCount',
+        label: 'Bill',
+        align: 'right',
+        cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+        render: (s) => formatNumber(s.invoiceCount),
+      },
+      {
+        key: 'itemCount',
+        label: 'Ly/món',
+        align: 'right',
+        cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+        render: (s) => formatNumber(s.itemCount),
+      },
+      {
+        key: 'revenue',
+        label: 'Doanh thu',
+        align: 'right',
+        cellClassName: 'font-bold text-emerald-600 dark:text-emerald-400 tabular-nums',
+        render: (s) => formatVND(s.revenue),
+      },
+      {
+        key: 'averageOrderValue',
+        label: 'AOV',
+        align: 'right',
+        cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+        render: (s) => formatVND(s.averageOrderValue),
+      },
+      {
+        key: 'averageInvoicesPerHour',
+        label: 'Bill/giờ',
+        align: 'right',
+        cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+        render: (s) => s.averageInvoicesPerHour.toFixed(2),
+      },
+      {
+        key: 'averageProcessingMinutes',
+        label: 'Xử lý TB (phút)',
+        align: 'right',
+        cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+        render: (s) => s.averageProcessingMinutes.toFixed(1),
+      },
+      {
+        key: 'peakHour',
+        label: 'Peak',
+        align: 'center',
+        cellClassName: 'text-brand-600 dark:text-brand-400 font-semibold tabular-nums',
+        render: (s) => `${s.peakHour}h`,
+      },
+    ],
+    [],
+  );
+
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 text-gray-800 dark:text-gray-100">
+    <div className="w-full space-y-6 text-gray-800 dark:text-gray-100">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-brand-600 to-indigo-600 dark:from-brand-400 dark:to-indigo-400 bg-clip-text text-transparent">
@@ -458,57 +533,13 @@ export default function OperationsReportPage() {
           </div>
 
           {/* Detailed table at the bottom */}
-          <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl shadow-sm p-6">
-            <h2 className="text-lg font-bold mb-4">Bảng Đối Chiếu Số Liệu Chi Tiết</h2>
-            <div className="overflow-x-auto rounded-lg border border-gray-100 dark:border-gray-800">
-              <table className="min-w-full divide-y divide-gray-100 dark:divide-gray-800 text-sm">
-                <thead className="bg-gray-50 dark:bg-gray-800/50">
-                  <tr>
-                    <th className="px-4 py-2.5 text-center font-bold text-gray-500 uppercase tracking-wider w-12">#</th>
-                    <th className="px-4 py-2.5 text-left font-bold text-gray-500 uppercase tracking-wider">Cửa hàng</th>
-                    <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Bill</th>
-                    <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Ly/món</th>
-                    <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Doanh thu</th>
-                    <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">AOV</th>
-                    <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Bill/giờ</th>
-                    <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Xử lý TB (phút)</th>
-                    <th className="px-4 py-2.5 text-center font-bold text-gray-500 uppercase tracking-wider">Peak</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {data.storePerformance.map((s, idx) => (
-                    <tr key={s.storeId} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/20">
-                      <td className="px-4 py-2.5 text-center text-gray-500">{idx + 1}</td>
-                      <td className="px-4 py-2.5 font-semibold text-gray-700 dark:text-gray-200">
-                        {s.storeName}
-                      </td>
-                      <td className="px-4 py-2.5 text-right text-gray-600 dark:text-gray-300">
-                        {formatNumber(s.invoiceCount)}
-                      </td>
-                      <td className="px-4 py-2.5 text-right text-gray-600 dark:text-gray-300">
-                        {formatNumber(s.itemCount)}
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-bold text-emerald-600 dark:text-emerald-400">
-                        {formatVND(s.revenue)}
-                      </td>
-                      <td className="px-4 py-2.5 text-right text-gray-600 dark:text-gray-300">
-                        {formatVND(s.averageOrderValue)}
-                      </td>
-                      <td className="px-4 py-2.5 text-right text-gray-600 dark:text-gray-300">
-                        {s.averageInvoicesPerHour.toFixed(2)}
-                      </td>
-                      <td className="px-4 py-2.5 text-right text-gray-600 dark:text-gray-300">
-                        {s.averageProcessingMinutes.toFixed(1)}
-                      </td>
-                      <td className="px-4 py-2.5 text-center text-brand-600 dark:text-brand-400 font-semibold">
-                        {s.peakHour}h
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <ReportTable
+            tableId="brand.operations-report.compare"
+            title="Bảng Đối Chiếu Số Liệu Chi Tiết"
+            columns={storePerfColumns}
+            data={data.storePerformance}
+            rowKey={(s) => s.storeId}
+          />
         </div>
       ) : (
         /* STANDARD AGGREGATED VIEW */
@@ -586,57 +617,13 @@ export default function OperationsReportPage() {
 
           {/* Store performance */}
           {showStorePerformance && (
-            <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl shadow-sm p-6">
-              <h2 className="text-lg font-bold mb-4">So sánh hiệu suất giữa các cửa hàng</h2>
-              <div className="overflow-x-auto rounded-lg border border-gray-100 dark:border-gray-800">
-                <table className="min-w-full divide-y divide-gray-100 dark:divide-gray-800 text-sm">
-                  <thead className="bg-gray-50 dark:bg-gray-800/50">
-                    <tr>
-                      <th className="px-4 py-2.5 text-center font-bold text-gray-500 uppercase tracking-wider w-12">#</th>
-                      <th className="px-4 py-2.5 text-left font-bold text-gray-500 uppercase tracking-wider">Cửa hàng</th>
-                      <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Bill</th>
-                      <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Ly/món</th>
-                      <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Doanh thu</th>
-                      <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">AOV</th>
-                      <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Bill/giờ</th>
-                      <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Xử lý TB (phút)</th>
-                      <th className="px-4 py-2.5 text-center font-bold text-gray-500 uppercase tracking-wider">Peak</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {data.storePerformance.map((s, idx) => (
-                      <tr key={s.storeId} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/20">
-                        <td className="px-4 py-2.5 text-center text-gray-500">{idx + 1}</td>
-                        <td className="px-4 py-2.5 font-semibold text-gray-700 dark:text-gray-200">
-                          {s.storeName}
-                        </td>
-                        <td className="px-4 py-2.5 text-right text-gray-600 dark:text-gray-300">
-                          {formatNumber(s.invoiceCount)}
-                        </td>
-                        <td className="px-4 py-2.5 text-right text-gray-600 dark:text-gray-300">
-                          {formatNumber(s.itemCount)}
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-bold text-emerald-600 dark:text-emerald-400">
-                          {formatVND(s.revenue)}
-                        </td>
-                        <td className="px-4 py-2.5 text-right text-gray-600 dark:text-gray-300">
-                          {formatVND(s.averageOrderValue)}
-                        </td>
-                        <td className="px-4 py-2.5 text-right text-gray-600 dark:text-gray-300">
-                          {s.averageInvoicesPerHour.toFixed(2)}
-                        </td>
-                        <td className="px-4 py-2.5 text-right text-gray-600 dark:text-gray-300">
-                          {s.averageProcessingMinutes.toFixed(1)}
-                        </td>
-                        <td className="px-4 py-2.5 text-center text-brand-600 dark:text-brand-400 font-semibold">
-                          {s.peakHour}h
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <ReportTable
+              tableId="brand.operations-report.stores"
+              title="So sánh hiệu suất giữa các cửa hàng"
+              columns={storePerfColumns}
+              data={data.storePerformance}
+              rowKey={(s) => s.storeId}
+            />
           )}
         </div>
       )}

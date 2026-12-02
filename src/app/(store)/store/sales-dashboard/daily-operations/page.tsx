@@ -8,6 +8,7 @@ import StoreDateFilter from '../components/StoreDateFilter';
 import ExportExcelButton from '../components/ExportExcelButton';
 import { useStoreDashboardFilters } from '../hooks/useStoreDashboardFilters';
 import { buildScopeHeaderRows, exportSheetsToExcel } from '../utils/excelExport';
+import { ReportTable, ReportTableColumn } from '@/components/sales-dashboard/ReportTable';
 
 const formatVND = (v: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(v || 0);
@@ -113,11 +114,10 @@ export default function StoreDailyOperationsPage() {
     ]);
   };
 
-  const slotHeaderCls = 'px-3 py-2 text-right font-bold text-gray-500 dark:text-gray-400 uppercase whitespace-nowrap';
-  const cellCls = 'px-3 py-2 text-right tabular-nums whitespace-nowrap';
+  const cellCls = 'text-right tabular-nums whitespace-nowrap';
 
   return (
-    <div className="p-6 max-w-[1600px] mx-auto space-y-6 text-gray-800 dark:text-gray-100">
+    <div className="w-full space-y-6 text-gray-800 dark:text-gray-100">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-brand-600 to-indigo-600 dark:from-brand-400 dark:to-indigo-400 bg-clip-text text-transparent">
@@ -159,65 +159,107 @@ export default function StoreDailyOperationsPage() {
             <KpiCard label="Tổng bill (TC)" value={formatNumber(data.totalBills)} hint={`TB/bill (TA): ${formatVND(data.averageBill)}`} icon={<BoxCubeIcon className="w-4 h-4" />} accent="amber" />
           </div>
 
-          <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-4">
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-sm border-collapse">
-                <thead>
-                  <tr className="bg-amber-50 dark:bg-amber-950/20 text-gray-700 dark:text-gray-200">
-                    <th className="px-3 py-2 text-left font-bold" colSpan={2}>Tổng kỳ</th>
-                    <th className={cellCls}>{formatCell(data.slot6To10)}</th>
-                    <th className={cellCls}>{formatCell(data.slot10To14)}</th>
-                    <th className={cellCls}>{formatCell(data.slot14To18)}</th>
-                    <th className={cellCls}>{formatCell(data.slot18To22)}</th>
-                    {data.paymentTypes.map((pt) => (
-                      <th key={pt.paymentTypeId} className={cellCls}>{formatCell(pt.total)}</th>
-                    ))}
-                    <th className={cellCls}>{formatCell(data.totalDiscount)}</th>
-                    <th className={`${cellCls} font-extrabold`}>{formatCell(data.netSales)}</th>
-                    <th className={cellCls}>{formatNumber(data.totalBills)}</th>
-                    <th className={cellCls}>{formatCell(data.averageBill)}</th>
-                  </tr>
-                  <tr className="bg-gray-50 dark:bg-gray-800/50 border-y border-gray-200 dark:border-gray-700">
-                    <th className="px-3 py-2 text-left font-bold text-gray-500 dark:text-gray-400 uppercase">Thứ</th>
-                    <th className="px-3 py-2 text-left font-bold text-gray-500 dark:text-gray-400 uppercase whitespace-nowrap">Ngày</th>
-                    <th className={slotHeaderCls}>6h-10h</th>
-                    <th className={slotHeaderCls}>10h-14h</th>
-                    <th className={slotHeaderCls}>14h-18h</th>
-                    <th className={slotHeaderCls}>18h-22h</th>
-                    {data.paymentTypes.map((pt) => (
-                      <th key={pt.paymentTypeId} className={slotHeaderCls}>{pt.name}</th>
-                    ))}
-                    <th className={slotHeaderCls}>Giảm giá</th>
-                    <th className={slotHeaderCls}>Tổng DT</th>
-                    <th className={slotHeaderCls}>TC</th>
-                    <th className={slotHeaderCls}>TA</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {data.rows.map((r) => {
-                    const isWeekend = r.dayOfWeek === 6 || r.dayOfWeek === 7;
-                    return (
-                      <tr key={r.date} className="hover:bg-gray-50/60 dark:hover:bg-gray-800/30">
-                        <td className={`px-3 py-2 font-semibold ${isWeekend ? 'text-rose-600 dark:text-rose-400' : 'text-gray-700 dark:text-gray-200'}`}>{r.dayLabel}</td>
-                        <td className="px-3 py-2 whitespace-nowrap text-gray-600 dark:text-gray-300">{formatDate(r.date)}</td>
-                        <td className={cellCls}>{formatCell(r.slot6To10)}</td>
-                        <td className={cellCls}>{formatCell(r.slot10To14)}</td>
-                        <td className={cellCls}>{formatCell(r.slot14To18)}</td>
-                        <td className={cellCls}>{formatCell(r.slot18To22)}</td>
-                        {data.paymentTypes.map((pt, i) => (
-                          <td key={pt.paymentTypeId} className={cellCls}>{formatCell(r.paymentAmounts[i] ?? 0)}</td>
-                        ))}
-                        <td className={`${cellCls} text-rose-600 dark:text-rose-400`}>{formatCell(r.discount)}</td>
-                        <td className={`${cellCls} font-bold`}>{formatCell(r.netSales)}</td>
-                        <td className={cellCls}>{r.billCount || ''}</td>
-                        <td className={cellCls}>{formatCell(r.averageBill)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <p className="text-xs text-gray-400 mt-3">
+          <div className="space-y-3">
+            <ReportTable
+              tableId="store.daily-operations"
+              data={data.rows}
+              rowKey={(r) => r.date}
+              topSummaryRow
+              columns={[
+                {
+                  key: 'dayLabel',
+                  label: 'Thứ',
+                  topSummaryRender: () => <span className="font-bold">Tổng kỳ</span>,
+                  cellClassName: (r) =>
+                    `font-semibold ${
+                      r.dayOfWeek === 6 || r.dayOfWeek === 7
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-gray-700 dark:text-gray-200'
+                    }`,
+                  render: (r) => r.dayLabel,
+                },
+                {
+                  key: 'date',
+                  label: 'Ngày',
+                  cellClassName: 'whitespace-nowrap text-gray-600 dark:text-gray-300',
+                  topSummaryRender: () => null,
+                  render: (r) => formatDate(r.date),
+                },
+                {
+                  key: 'slot6To10',
+                  label: '6h-10h',
+                  align: 'right',
+                  cellClassName: cellCls,
+                  topSummaryRender: () => formatCell(data.slot6To10),
+                  render: (r) => formatCell(r.slot6To10),
+                },
+                {
+                  key: 'slot10To14',
+                  label: '10h-14h',
+                  align: 'right',
+                  cellClassName: cellCls,
+                  topSummaryRender: () => formatCell(data.slot10To14),
+                  render: (r) => formatCell(r.slot10To14),
+                },
+                {
+                  key: 'slot14To18',
+                  label: '14h-18h',
+                  align: 'right',
+                  cellClassName: cellCls,
+                  topSummaryRender: () => formatCell(data.slot14To18),
+                  render: (r) => formatCell(r.slot14To18),
+                },
+                {
+                  key: 'slot18To22',
+                  label: '18h-22h',
+                  align: 'right',
+                  cellClassName: cellCls,
+                  topSummaryRender: () => formatCell(data.slot18To22),
+                  render: (r) => formatCell(r.slot18To22),
+                },
+                ...data.paymentTypes.map((pt, i): ReportTableColumn<DailyOperationsReportData['rows'][number]> => ({
+                  key: `pt_${pt.paymentTypeId}`,
+                  label: pt.name,
+                  align: 'right',
+                  cellClassName: cellCls,
+                  topSummaryRender: () => formatCell(pt.total),
+                  render: (r) => formatCell(r.paymentAmounts[i] ?? 0),
+                })),
+                {
+                  key: 'discount',
+                  label: 'Giảm giá',
+                  align: 'right',
+                  cellClassName: `${cellCls} text-rose-600 dark:text-rose-400`,
+                  topSummaryRender: () => formatCell(data.totalDiscount),
+                  render: (r) => formatCell(r.discount),
+                },
+                {
+                  key: 'netSales',
+                  label: 'Tổng DT',
+                  align: 'right',
+                  cellClassName: `${cellCls} font-bold`,
+                  topSummaryRender: () => <span className="font-extrabold">{formatCell(data.netSales)}</span>,
+                  render: (r) => formatCell(r.netSales),
+                },
+                {
+                  key: 'billCount',
+                  label: 'TC',
+                  align: 'right',
+                  cellClassName: cellCls,
+                  topSummaryRender: () => formatNumber(data.totalBills),
+                  render: (r) => r.billCount || '',
+                },
+                {
+                  key: 'averageBill',
+                  label: 'TA',
+                  align: 'right',
+                  cellClassName: cellCls,
+                  topSummaryRender: () => formatCell(data.averageBill),
+                  render: (r) => formatCell(r.averageBill),
+                },
+              ] satisfies ReportTableColumn<DailyOperationsReportData['rows'][number]>[]}
+            />
+            <p className="text-xs text-gray-400 px-1">
               Cột khung giờ tính doanh thu thuần theo giờ tạo đơn. Cột thanh toán = tổng tiền theo từng phương thức.
               2 chỉ số lợi nhuận tính theo tháng hiện tại.
             </p>

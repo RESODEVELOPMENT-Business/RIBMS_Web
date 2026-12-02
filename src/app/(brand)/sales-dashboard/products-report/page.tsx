@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   getProductsReport,
@@ -16,6 +16,7 @@ import {
   buildScopeHeaderRows,
   exportSheetsToExcel,
 } from '../utils/excelExport';
+import ReportTable, { type ReportTableColumn } from '@/components/sales-dashboard/ReportTable';
 
 const formatVND = (v: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(v);
@@ -163,7 +164,7 @@ export default function ProductsReportPage() {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 text-gray-800 dark:text-gray-100">
+    <div className="w-full space-y-6 text-gray-800 dark:text-gray-100">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-brand-600 to-indigo-600 dark:from-brand-400 dark:to-indigo-400 bg-clip-text text-transparent">
@@ -244,56 +245,72 @@ export default function ProductsReportPage() {
 
 // ── helpers ─────────────────────────────────────────────────────────
 
-function ProductTable({ rows, title }: { rows: any[]; title: string }) {
+function ProductTable({ rows, title }: { rows: ProductSalesItem[]; title: string }) {
+  const columns = useMemo<ReportTableColumn<ProductSalesItem>[]>(
+    () => [
+      {
+        key: 'index',
+        label: '#',
+        align: 'center',
+        hideable: false,
+        headerClassName: 'w-12',
+        cellClassName: 'text-gray-500',
+        render: (_p, idx) => idx + 1,
+      },
+      {
+        key: 'productName',
+        label: 'Sản phẩm',
+        align: 'left',
+        sticky: true,
+        render: (p) => (
+          <>
+            <div className="font-semibold text-gray-800 dark:text-gray-100">{p.productName}</div>
+            {p.productCode && <div className="text-xs text-gray-400">{p.productCode}</div>}
+          </>
+        ),
+      },
+      {
+        key: 'categoryName',
+        label: 'Nhóm',
+        align: 'left',
+        cellClassName: 'text-gray-600 dark:text-gray-300',
+        render: (p) => p.categoryName,
+      },
+      {
+        key: 'quantity',
+        label: 'SL bán',
+        align: 'right',
+        cellClassName: 'font-medium text-gray-700 dark:text-gray-200 tabular-nums',
+        render: (p) => formatNumber(p.quantity),
+      },
+      {
+        key: 'revenue',
+        label: 'Doanh thu',
+        align: 'right',
+        cellClassName: 'font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums',
+        render: (p) => formatVND(p.revenue),
+      },
+      {
+        key: 'revenueShare',
+        label: 'Tỷ trọng',
+        align: 'right',
+        cellClassName: 'text-brand-600 dark:text-brand-400 font-bold tabular-nums',
+        render: (p) => `${p.revenueShare.toFixed(2)}%`,
+      },
+    ],
+    [],
+  );
+
   return (
-    <div>
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="text-base font-bold text-gray-800 dark:text-gray-100">{title}</h3>
-      </div>
-      {rows.length === 0 ? (
-        <p className="text-sm text-gray-500 dark:text-gray-400 py-6 text-center">
-          Không có dữ liệu sản phẩm trong kỳ.
-        </p>
-      ) : (
-        <div className="overflow-x-auto rounded-lg border border-gray-100 dark:border-gray-800">
-          <table className="min-w-full divide-y divide-gray-100 dark:divide-gray-800 text-sm">
-            <thead className="bg-gray-50 dark:bg-gray-800/50">
-              <tr>
-                <th className="px-4 py-2.5 text-center font-bold text-gray-500 uppercase tracking-wider w-12">#</th>
-                <th className="px-4 py-2.5 text-left font-bold text-gray-500 uppercase tracking-wider">Sản phẩm</th>
-                <th className="px-4 py-2.5 text-left font-bold text-gray-500 uppercase tracking-wider">Nhóm</th>
-                <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">SL bán</th>
-                <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Doanh thu</th>
-                <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Tỷ trọng</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-              {rows.map((p, idx) => (
-                <tr key={p.productId} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/20">
-                  <td className="px-4 py-2.5 text-center text-gray-500">{idx + 1}</td>
-                  <td className="px-4 py-2.5">
-                    <div className="font-semibold text-gray-800 dark:text-gray-100">{p.productName}</div>
-                    {p.productCode && (
-                      <div className="text-xs text-gray-400">{p.productCode}</div>
-                    )}
-                  </td>
-                  <td className="px-4 py-2.5 text-gray-600 dark:text-gray-300">{p.categoryName}</td>
-                  <td className="px-4 py-2.5 text-right font-medium text-gray-700 dark:text-gray-200">
-                    {formatNumber(p.quantity)}
-                  </td>
-                  <td className="px-4 py-2.5 text-right font-semibold text-emerald-600 dark:text-emerald-400">
-                    {formatVND(p.revenue)}
-                  </td>
-                  <td className="px-4 py-2.5 text-right text-brand-600 dark:text-brand-400 font-bold">
-                    {p.revenueShare.toFixed(2)}%
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+    <ReportTable
+      tableId="brand.products-report.top"
+      title={title}
+      columns={columns}
+      data={rows}
+      rowKey={(p) => p.productId}
+      emptyTitle="Không có dữ liệu sản phẩm trong kỳ."
+      emptyDescription=""
+    />
   );
 }
 
@@ -359,18 +376,71 @@ function ParentProductTable({ rows = [] }: { rows?: ProductSalesGroupItem[] }) {
     }
   };
 
+  const columns = useMemo<ReportTableColumn<ProductSalesGroupItem>[]>(
+    () => [
+      {
+        key: 'parentProductName',
+        label: 'Tên sản phẩm',
+        align: 'left',
+        sticky: true,
+        render: (group) => {
+          const isExpanded = !!expandedIds[group.parentProductId];
+          return (
+            <div className="flex items-center gap-2">
+              <span className="flex-shrink-0 transition-transform duration-200">
+                <ChevronIcon expanded={isExpanded} />
+              </span>
+              <div>
+                <div className="font-semibold text-gray-800 dark:text-gray-100">
+                  {group.parentProductName}
+                </div>
+                {group.parentProductCode && (
+                  <div className="text-xs text-gray-400">{group.parentProductCode}</div>
+                )}
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        key: 'categoryName',
+        label: 'Nhóm',
+        align: 'left',
+        cellClassName: 'text-gray-600 dark:text-gray-300',
+        render: (group) => group.categoryName,
+      },
+      {
+        key: 'quantity',
+        label: 'SL',
+        align: 'right',
+        cellClassName: 'font-medium text-gray-700 dark:text-gray-200 tabular-nums',
+        render: (group) => formatNumber(group.quantity),
+      },
+      {
+        key: 'revenue',
+        label: 'Doanh thu',
+        align: 'right',
+        cellClassName: 'font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums',
+        render: (group) => formatVND(group.revenue),
+      },
+      {
+        key: 'revenueShare',
+        label: 'Tỷ trọng',
+        align: 'right',
+        cellClassName: 'text-brand-600 dark:text-brand-400 font-bold tabular-nums',
+        render: (group) => `${group.revenueShare.toFixed(2)}%`,
+      },
+    ],
+    [expandedIds],
+  );
+
   return (
-    <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl shadow-sm p-6 space-y-4">
-      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h3 className="text-base font-bold text-gray-800 dark:text-gray-100">
-            Gom theo sản phẩm cha
-          </h3>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Hiển thị tổng hợp theo sản phẩm cha và các SKU con đã phát sinh doanh thu.
-          </p>
-        </div>
-        <div className="flex items-center gap-3 self-start md:self-auto select-none">
+    <ReportTable
+      tableId="brand.products-report.categories"
+      title="Gom theo sản phẩm cha"
+      subtitle="Hiển thị tổng hợp theo sản phẩm cha và các SKU con đã phát sinh doanh thu."
+      toolbarRight={
+        <div className="flex items-center gap-3 select-none">
           <button
             type="button"
             onClick={toggleAll}
@@ -392,103 +462,56 @@ function ParentProductTable({ rows = [] }: { rows?: ProductSalesGroupItem[] }) {
             {rows.length} nhóm
           </div>
         </div>
-      </div>
-
-      {rows.length === 0 ? (
-        <p className="text-sm text-gray-500 dark:text-gray-400 py-8 text-center">
-          Không có dữ liệu sản phẩm cha trong kỳ.
-        </p>
-      ) : (
-        <div className="overflow-x-auto rounded-2xl border border-gray-100 dark:border-gray-800">
-          <table className="min-w-full divide-y divide-gray-100 dark:divide-gray-800 text-sm">
-            <thead className="bg-gray-50 dark:bg-gray-800/50">
-              <tr>
-                <th className="px-4 py-2.5 text-left font-bold text-gray-500 uppercase tracking-wider">Tên sản phẩm</th>
-                <th className="px-4 py-2.5 text-left font-bold text-gray-500 uppercase tracking-wider">Nhóm</th>
-                <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">SL</th>
-                <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Doanh thu</th>
-                <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Tỷ trọng</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-              {rows.map((group) => {
-                const isExpanded = !!expandedIds[group.parentProductId];
-                return (
-                  <React.Fragment key={group.parentProductId}>
-                    <tr
-                      onClick={() => toggleRow(group.parentProductId)}
-                      className="bg-gray-50/80 dark:bg-gray-800/40 cursor-pointer hover:bg-gray-100/50 dark:hover:bg-gray-800/60 transition-colors duration-150 select-none"
-                    >
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <span className="flex-shrink-0 transition-transform duration-200">
-                            <ChevronIcon expanded={isExpanded} />
-                          </span>
-                          <div>
-                            <div className="font-semibold text-gray-800 dark:text-gray-100">
-                              {group.parentProductName}
-                            </div>
-                            {group.parentProductCode && (
-                              <div className="text-xs text-gray-400">{group.parentProductCode}</div>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-gray-600 dark:text-gray-300">
-                        {group.categoryName}
-                      </td>
-                      <td className="px-4 py-3 text-right font-medium text-gray-700 dark:text-gray-200">
-                        {formatNumber(group.quantity)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-semibold text-emerald-600 dark:text-emerald-400">
-                        {formatVND(group.revenue)}
-                      </td>
-                      <td className="px-4 py-3 text-right text-brand-600 dark:text-brand-400 font-bold">
-                        {group.revenueShare.toFixed(2)}%
-                      </td>
-                    </tr>
-
-                    {isExpanded &&
-                      group.childProducts.map((child) => (
-                        <tr
-                          key={`${group.parentProductId}-${child.productId}`}
-                          className="hover:bg-gray-50/60 dark:hover:bg-gray-800/20 transition-colors duration-150 animate-fadeIn"
-                        >
-                          <td className="px-4 py-2.5">
-                            <div className="flex items-start gap-2 pl-5">
-                              <span className="mt-1.5 h-2 w-2 rounded-full bg-brand-500/70" />
-                              <div>
-                                <div className="font-medium text-gray-700 dark:text-gray-200">
-                                  {child.productName}
-                                </div>
-                                {child.productCode && (
-                                  <div className="text-xs text-gray-400">{child.productCode}</div>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-4 py-2.5 text-gray-600 dark:text-gray-300">
-                            {child.categoryName}
-                          </td>
-                          <td className="px-4 py-2.5 text-right font-medium text-gray-700 dark:text-gray-200">
-                            {formatNumber(child.quantity)}
-                          </td>
-                          <td className="px-4 py-2.5 text-right font-semibold text-emerald-600 dark:text-emerald-400">
-                            {formatVND(child.revenue)}
-                          </td>
-                          <td className="px-4 py-2.5 text-right text-brand-600 dark:text-brand-400 font-bold">
-                            {child.revenueShare.toFixed(2)}%
-                          </td>
-                        </tr>
-                      ))}
-                  </React.Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+      }
+      columns={columns}
+      data={rows}
+      rowKey={(group) => group.parentProductId}
+      emptyTitle="Không có dữ liệu sản phẩm cha trong kỳ."
+      emptyDescription=""
+      onRowClick={(group) => toggleRow(group.parentProductId)}
+      rowClassName={() =>
+        'bg-gray-50/80 dark:bg-gray-800/40 select-none'
+      }
+      isRowExpanded={(group) => !!expandedIds[group.parentProductId]}
+      renderExpandedRow={(group, visibleColumnCount) => (
+        <tr className="bg-gray-50/40 dark:bg-gray-800/10">
+          <td colSpan={visibleColumnCount} className="p-0">
+            <div className="divide-y divide-gray-100 dark:divide-gray-800">
+              {group.childProducts.map((child) => (
+                <div
+                  key={`${group.parentProductId}-${child.productId}`}
+                  className="grid grid-cols-12 items-center gap-2 px-4 py-2.5 hover:bg-gray-50/60 dark:hover:bg-gray-800/20 text-sm"
+                >
+                  <div className="col-span-5 flex items-start gap-2 pl-5">
+                    <span className="mt-1.5 h-2 w-2 rounded-full bg-brand-500/70 shrink-0" />
+                    <div>
+                      <div className="font-medium text-gray-700 dark:text-gray-200">
+                        {child.productName}
+                      </div>
+                      {child.productCode && (
+                        <div className="text-xs text-gray-400">{child.productCode}</div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="col-span-2 text-gray-600 dark:text-gray-300">
+                    {child.categoryName}
+                  </div>
+                  <div className="col-span-1 text-right font-medium text-gray-700 dark:text-gray-200 tabular-nums">
+                    {formatNumber(child.quantity)}
+                  </div>
+                  <div className="col-span-2 text-right font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                    {formatVND(child.revenue)}
+                  </div>
+                  <div className="col-span-2 text-right text-brand-600 dark:text-brand-400 font-bold tabular-nums">
+                    {child.revenueShare.toFixed(2)}%
+                  </div>
+                </div>
+              ))}
+            </div>
+          </td>
+        </tr>
       )}
-    </div>
+    />
   );
 }
 

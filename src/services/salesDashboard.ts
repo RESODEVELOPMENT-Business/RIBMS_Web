@@ -106,6 +106,10 @@ export interface TopStoreRevenueItem {
   revenueBeforeDiscount: number;
   discount: number;
   revenueAfterDiscount: number;
+  grabInvoices: number;
+  grabRevenue: number;
+  shopeeInvoices: number;
+  shopeeRevenue: number;
   cardTopUpInvoices: number;
   cardTopUpRevenue: number;
 }
@@ -472,7 +476,14 @@ export const getTopStoreRevenues = async (
   if (fromDate) params.append('fromDate', fromDate);
   if (toDate) params.append('toDate', toDate);
   appendStoreIds(params, storeIds);
-  return await apiClient(`/orders/dashboard/top-store-revenues?${params.toString()}`);
+  const response = await apiClient(`/orders/dashboard/top-store-revenues?${params.toString()}`);
+  if (Array.isArray(response?.data) && response.data.some((row: TopStoreRevenueItem) =>
+    !['grabInvoices', 'grabRevenue', 'shopeeInvoices', 'shopeeRevenue'].every(
+      key => typeof row[key as keyof TopStoreRevenueItem] === 'number' && Number.isFinite(row[key as keyof TopStoreRevenueItem]),
+    ))) {
+    throw new Error('Dữ liệu báo cáo chưa có Grab/Shopee. Cần cập nhật API báo cáo.');
+  }
+  return response;
 };
 
 export const getStorePaymentMethods = async (

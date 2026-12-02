@@ -11,6 +11,7 @@ import StoreDateFilter from '../components/StoreDateFilter';
 import ExportExcelButton from '../components/ExportExcelButton';
 import { useStoreDashboardFilters } from '../hooks/useStoreDashboardFilters';
 import { buildScopeHeaderRows, exportSheetsToExcel } from '../utils/excelExport';
+import { ReportTable, ReportTableColumn } from '@/components/sales-dashboard/ReportTable';
 
 const formatVND = (v: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(v);
@@ -106,7 +107,7 @@ export default function StoreOrdersReportPage() {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 text-gray-800 dark:text-gray-100">
+    <div className="w-full space-y-6 text-gray-800 dark:text-gray-100">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-brand-600 to-indigo-600 dark:from-brand-400 dark:to-indigo-400 bg-clip-text text-transparent">
@@ -195,53 +196,52 @@ export default function StoreOrdersReportPage() {
           />
 
           {/* Daily trend table */}
-          <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl shadow-sm p-6">
-            <h2 className="text-lg font-bold mb-4">Doanh thu theo ngày</h2>
-            <div className="overflow-x-auto rounded-lg border border-gray-100 dark:border-gray-800">
-              <table className="min-w-full divide-y divide-gray-100 dark:divide-gray-800 text-sm">
-                <thead className="bg-gray-50 dark:bg-gray-800/50">
-                  <tr>
-                    <th className="px-4 py-2.5 text-left font-bold text-gray-500 uppercase tracking-wider">Ngày</th>
-                    <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Bill</th>
-                    <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Số ly/món</th>
-                    <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Doanh thu</th>
-                    <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">AOV</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {data.dailyTrend.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="px-4 py-8 text-center text-gray-500">
-                        Không có dữ liệu trong khoảng đã chọn.
-                      </td>
-                    </tr>
-                  ) : (
-                    data.dailyTrend.map((d) => (
-                      <tr key={d.date} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/20">
-                        <td className="px-4 py-2.5 font-medium text-gray-700 dark:text-gray-200">
-                          {new Date(d.date).toLocaleDateString('vi-VN')}
-                        </td>
-                        <td className="px-4 py-2.5 text-right text-gray-600 dark:text-gray-300">
-                          {formatNumber(d.invoiceCount)}
-                        </td>
-                        <td className="px-4 py-2.5 text-right text-gray-600 dark:text-gray-300">
-                          {formatNumber(d.itemCount)}
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-semibold text-emerald-600 dark:text-emerald-400">
-                          {formatVND(d.revenue)}
-                        </td>
-                        <td className="px-4 py-2.5 text-right text-gray-600 dark:text-gray-300">
-                          {d.invoiceCount > 0
-                            ? formatVND(Math.round(d.revenue / d.invoiceCount))
-                            : '—'}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <ReportTable
+            tableId="store.orders-report"
+            title="Doanh thu theo ngày"
+            data={data.dailyTrend}
+            rowKey={(d) => d.date}
+            emptyDescription="Không có dữ liệu trong khoảng đã chọn."
+            columns={[
+              {
+                key: 'date',
+                label: 'Ngày',
+                cellClassName: 'font-medium text-gray-700 dark:text-gray-200',
+                render: (d) => new Date(d.date).toLocaleDateString('vi-VN'),
+              },
+              {
+                key: 'invoiceCount',
+                label: 'Bill',
+                align: 'right',
+                cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+                render: (d) => formatNumber(d.invoiceCount),
+              },
+              {
+                key: 'itemCount',
+                label: 'Số ly/món',
+                align: 'right',
+                cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+                render: (d) => formatNumber(d.itemCount),
+              },
+              {
+                key: 'revenue',
+                label: 'Doanh thu',
+                align: 'right',
+                cellClassName: 'font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums',
+                render: (d) => formatVND(d.revenue),
+              },
+              {
+                key: 'aov',
+                label: 'AOV',
+                align: 'right',
+                cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+                render: (d) =>
+                  d.invoiceCount > 0
+                    ? formatVND(Math.round(d.revenue / d.invoiceCount))
+                    : '—',
+              },
+            ] satisfies ReportTableColumn<OrdersReportData['dailyTrend'][number]>[]}
+          />
         </div>
       )}
     </div>

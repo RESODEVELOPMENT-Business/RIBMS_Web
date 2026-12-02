@@ -1,12 +1,15 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   getMemberCardLedger,
   MemberCardLedgerCategory,
   MemberCardLedgerData,
 } from '@/services/salesDashboard';
+import ReportTable, { type ReportTableColumn } from './ReportTable';
+
+type MemberCardLedgerItem = MemberCardLedgerData['items'][number];
 
 interface StoreOption {
   id?: number;
@@ -166,7 +169,109 @@ export default function MemberCardLedgerTab({
   };
 
   const summary = ledger?.summary;
-  const items = ledger?.items ?? [];
+  const items = useMemo(() => ledger?.items ?? [], [ledger?.items]);
+
+  const columns = useMemo<ReportTableColumn<MemberCardLedgerItem>[]>(
+    () => [
+      {
+        key: 'date',
+        label: 'Thời gian',
+        align: 'left',
+        cellClassName: 'whitespace-nowrap text-gray-600 dark:text-gray-300 tabular-nums',
+        render: (item) => formatDateTime(item.date),
+      },
+      {
+        key: 'cardCode',
+        label: 'Mã thẻ',
+        align: 'left',
+        cellClassName: 'whitespace-nowrap font-mono text-xs text-gray-800 dark:text-gray-200',
+        render: (item) => item.cardCode || '-',
+      },
+      {
+        key: 'customer',
+        label: 'Khách hàng',
+        align: 'left',
+        render: (item) => (
+          <>
+            <div className="font-medium text-gray-800 dark:text-gray-100">
+              {item.customerName || '-'}
+            </div>
+            {item.customerPhone && (
+              <div className="text-xs text-gray-500 tabular-nums">{item.customerPhone}</div>
+            )}
+          </>
+        ),
+      },
+      {
+        key: 'storeName',
+        label: 'Cửa hàng',
+        align: 'left',
+        cellClassName: 'text-gray-700 dark:text-gray-200',
+        render: (item) => item.storeName,
+      },
+      {
+        key: 'category',
+        label: 'Loại GD',
+        align: 'left',
+        cellClassName: 'whitespace-nowrap',
+        render: (item) => {
+          const meta = CATEGORY_META[item.category] ?? {
+            label: item.category,
+            badgeClass: 'bg-gray-100 text-gray-700 border-gray-200',
+          };
+          return (
+            <span
+              className={`inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded-full border ${meta.badgeClass}`}
+            >
+              {meta.label}
+            </span>
+          );
+        },
+      },
+      {
+        key: 'amount',
+        label: 'Biến động',
+        align: 'right',
+        cellClassName: (item) =>
+          `font-bold whitespace-nowrap tabular-nums ${
+            item.isIncreaseTransaction
+              ? 'text-emerald-600 dark:text-emerald-400'
+              : 'text-rose-600 dark:text-rose-400'
+          }`,
+        render: (item) =>
+          `${item.isIncreaseTransaction ? '+' : '-'}${formatVnd(item.amount)}₫`,
+      },
+      {
+        key: 'accountCurrentBalance',
+        label: 'Số dư hiện tại',
+        align: 'right',
+        cellClassName: 'whitespace-nowrap text-gray-700 dark:text-gray-200 tabular-nums',
+        render: (item) =>
+          item.accountCurrentBalance != null ? `${formatVnd(item.accountCurrentBalance)}₫` : '-',
+      },
+      {
+        key: 'notes',
+        label: 'Mã GD / Ghi chú',
+        align: 'left',
+        cellClassName: 'max-w-xs',
+        render: (item) => (
+          <>
+            {item.transactionCode && (
+              <div className="text-xs font-mono text-gray-500 truncate" title={item.transactionCode}>
+                {item.transactionCode}
+              </div>
+            )}
+            {item.notes && (
+              <div className="text-xs text-gray-600 dark:text-gray-300 truncate" title={item.notes}>
+                {item.notes}
+              </div>
+            )}
+          </>
+        ),
+      },
+    ],
+    [],
+  );
 
   return (
     <div className="space-y-5">
@@ -294,122 +399,22 @@ export default function MemberCardLedgerTab({
       )}
 
       {/* Ledger Table */}
-      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl shadow-sm overflow-hidden">
-        {loading ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-3">
-            <div className="w-10 h-10 border-4 border-brand-500 border-t-transparent rounded-full animate-spin" />
-            <p className="text-sm text-gray-500">Đang tải lịch sử giao dịch thẻ...</p>
-          </div>
-        ) : items.length === 0 ? (
-          <div className="py-16 text-center text-sm text-gray-500 dark:text-gray-400">
-            Không có giao dịch thẻ thành viên nào khớp bộ lọc trong khoảng ngày này.
-          </div>
-        ) : (
-          <>
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-800 text-sm">
-                <thead className="bg-gray-50 dark:bg-gray-800/60 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  <tr>
-                    <th className="px-4 py-3 text-left">Thời gian</th>
-                    <th className="px-4 py-3 text-left">Mã thẻ</th>
-                    <th className="px-4 py-3 text-left">Khách hàng</th>
-                    <th className="px-4 py-3 text-left">Cửa hàng</th>
-                    <th className="px-4 py-3 text-left">Loại GD</th>
-                    <th className="px-4 py-3 text-right">Biến động</th>
-                    <th className="px-4 py-3 text-right">Số dư hiện tại</th>
-                    <th className="px-4 py-3 text-left">Mã GD / Ghi chú</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {items.map((item) => {
-                    const meta = CATEGORY_META[item.category] ?? {
-                      label: item.category,
-                      badgeClass: 'bg-gray-100 text-gray-700 border-gray-200',
-                    };
-                    return (
-                      <tr key={item.transactionId} className="hover:bg-gray-50/70 dark:hover:bg-gray-800/40">
-                        <td className="px-4 py-3 whitespace-nowrap text-gray-600 dark:text-gray-300 tabular-nums">
-                          {formatDateTime(item.date)}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap font-mono text-xs text-gray-800 dark:text-gray-200">
-                          {item.cardCode || '-'}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-medium text-gray-800 dark:text-gray-100">
-                            {item.customerName || '-'}
-                          </div>
-                          {item.customerPhone && (
-                            <div className="text-xs text-gray-500 tabular-nums">{item.customerPhone}</div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-gray-700 dark:text-gray-200">{item.storeName}</td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <span className={`inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded-full border ${meta.badgeClass}`}>
-                            {meta.label}
-                          </span>
-                        </td>
-                        <td
-                          className={`px-4 py-3 text-right font-bold whitespace-nowrap tabular-nums ${
-                            item.isIncreaseTransaction
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-rose-600 dark:text-rose-400'
-                          }`}
-                        >
-                          {item.isIncreaseTransaction ? '+' : '-'}
-                          {formatVnd(item.amount)}₫
-                        </td>
-                        <td className="px-4 py-3 text-right whitespace-nowrap text-gray-700 dark:text-gray-200 tabular-nums">
-                          {item.accountCurrentBalance != null ? `${formatVnd(item.accountCurrentBalance)}₫` : '-'}
-                        </td>
-                        <td className="px-4 py-3 max-w-xs">
-                          {item.transactionCode && (
-                            <div className="text-xs font-mono text-gray-500 truncate" title={item.transactionCode}>
-                              {item.transactionCode}
-                            </div>
-                          )}
-                          {item.notes && (
-                            <div className="text-xs text-gray-600 dark:text-gray-300 truncate" title={item.notes}>
-                              {item.notes}
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Pagination */}
-            {ledger && ledger.totalPages > 1 && (
-              <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-800 text-sm text-gray-600 dark:text-gray-300">
-                <span>
-                  Trang <strong className="tabular-nums">{ledger.page}</strong> /{' '}
-                  <strong className="tabular-nums">{ledger.totalPages}</strong> ({formatVnd(ledger.totalCount)} dòng)
-                </span>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="px-3 py-1 rounded-lg border border-gray-200 dark:border-gray-700 disabled:opacity-40 hover:bg-gray-50 dark:hover:bg-gray-800"
-                  >
-                    Trước
-                  </button>
-                  <button
-                    type="button"
-                    disabled={page >= ledger.totalPages}
-                    onClick={() => setPage((p) => p + 1)}
-                    className="px-3 py-1 rounded-lg border border-gray-200 dark:border-gray-700 disabled:opacity-40 hover:bg-gray-50 dark:hover:bg-gray-800"
-                  >
-                    Sau
-                  </button>
-                </div>
-              </div>
-            )}
-          </>
-        )}
-      </div>
+      <ReportTable
+        tableId="sales-dashboard.member-card-ledger"
+        columns={columns}
+        data={items}
+        rowKey={(item) => item.transactionId}
+        loading={loading}
+        loadingText="Đang tải lịch sử giao dịch thẻ..."
+        emptyTitle="Không có giao dịch thẻ thành viên nào khớp bộ lọc trong khoảng ngày này."
+        emptyDescription=""
+        paginationMode="server"
+        showPageSizeSelector={false}
+        currentPage={ledger?.page ?? page}
+        totalPages={ledger?.totalPages ?? 1}
+        totalItems={ledger?.totalCount ?? items.length}
+        onPageChange={(nextPage) => setPage(nextPage)}
+      />
     </div>
   );
 }

@@ -58,6 +58,10 @@ export default function StoreTopStoreRevenuesPage() {
       'DT sau giảm (VND)': s.revenueAfterDiscount,
       'Bill nạp thẻ': s.cardTopUpInvoices,
       'DT nạp thẻ (VND)': s.cardTopUpRevenue,
+      'Số bill Grab': s.grabInvoices,
+      'Doanh thu Grab (VND)': s.grabRevenue,
+      'Số bill Shopee': s.shopeeInvoices,
+      'Doanh thu Shopee (VND)': s.shopeeRevenue,
     }));
 
     exportSheetsToExcel('TopDoanhThuCuaHang', [
@@ -70,12 +74,12 @@ export default function StoreTopStoreRevenuesPage() {
         }),
         columnWidths: [22, 30],
       },
-      { name: 'Xếp hạng', rows, columnWidths: [6, 30, 20, 14, 12, 18, 20, 16, 20, 14, 18] },
+      { name: 'Xếp hạng', rows, columnWidths: [6, 30, 20, 14, 12, 18, 20, 16, 20, 14, 18, 14, 22, 16, 22] },
     ]);
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 text-gray-800 dark:text-gray-100">
+    <div className="w-full space-y-6 text-gray-800 dark:text-gray-100">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-brand-600 to-indigo-600 dark:from-brand-400 dark:to-indigo-400 bg-clip-text text-transparent">
@@ -98,17 +102,15 @@ export default function StoreTopStoreRevenuesPage() {
           <p className="text-gray-500 font-semibold animate-pulse">Đang tải dữ liệu...</p>
         </div>
       ) : (
-        <div className="space-y-8">
-          <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl shadow-xl shadow-gray-100/30 dark:shadow-none p-6">
-            <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
-              <div className="flex items-center gap-3">
-                <h2 className="text-xl font-bold text-emerald-700 dark:text-emerald-500">Xếp Hạng Cửa Hàng</h2>
-              </div>
-            </div>
-
-            <TopStoreRevenuesTable data={topStoreRevenues} />
-          </div>
-        </div>
+        <TopStoreRevenuesTable
+          tableId="store.top-store-revenues"
+          title={
+            <h2 className="text-xl font-bold text-emerald-700 dark:text-emerald-500">
+              Xếp Hạng Cửa Hàng
+            </h2>
+          }
+          data={topStoreRevenues}
+        />
       )}
     </div>
   );

@@ -14,6 +14,7 @@ import {
   buildScopeHeaderRows,
   exportSheetsToExcel,
 } from '../utils/excelExport';
+import { ReportTable, ReportTableColumn } from '@/components/sales-dashboard/ReportTable';
 
 const formatVND = (v: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(v);
@@ -120,7 +121,7 @@ export default function StoreCustomerMarketingReportPage() {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 text-gray-800 dark:text-gray-100">
+    <div className="w-full space-y-6 text-gray-800 dark:text-gray-100">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-brand-600 to-indigo-600 dark:from-brand-400 dark:to-indigo-400 bg-clip-text text-transparent">
@@ -177,51 +178,52 @@ export default function StoreCustomerMarketingReportPage() {
 
           {/* Cost breakdown */}
           {data.costBreakdown.length > 0 && (
-            <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl shadow-sm p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-bold">Chi phí trong kỳ (theo loại)</h2>
-                <span className="text-xs text-gray-400">
-                  Marketing được nhận diện tự động theo tên loại
-                </span>
-              </div>
-              <div className="overflow-x-auto rounded-lg border border-gray-100 dark:border-gray-800">
-                <table className="min-w-full divide-y divide-gray-100 dark:divide-gray-800 text-sm">
-                  <thead className="bg-gray-50 dark:bg-gray-800/50">
-                    <tr>
-                      <th className="px-4 py-2.5 text-left font-bold text-gray-500 uppercase">Loại chi phí</th>
-                      <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase">Số mục</th>
-                      <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase">Tổng (VND)</th>
-                      <th className="px-4 py-2.5 text-center font-bold text-gray-500 uppercase">Loại</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {data.costBreakdown.map((c) => (
-                      <tr key={c.categoryId}
-                          className={`hover:bg-gray-50/50 dark:hover:bg-gray-800/20 ${
-                            c.isMarketing ? 'bg-purple-50/40 dark:bg-purple-950/10' : ''
-                          }`}>
-                        <td className="px-4 py-2.5 font-semibold text-gray-700 dark:text-gray-200">
-                          {c.categoryName}
-                        </td>
-                        <td className="px-4 py-2.5 text-right text-gray-600">{c.costCount}</td>
-                        <td className={`px-4 py-2.5 text-right font-bold ${c.isMarketing ? 'text-purple-600' : 'text-gray-700'}`}>
-                          {formatVND(c.total)}
-                        </td>
-                        <td className="px-4 py-2.5 text-center">
-                          {c.isMarketing ? (
-                            <span className="text-[11px] px-2 py-0.5 rounded-md bg-purple-100 text-purple-700 dark:bg-purple-950/30 dark:text-purple-300">
-                              Marketing
-                            </span>
-                          ) : (
-                            <span className="text-[11px] text-gray-400">Vận hành</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <ReportTable
+              tableId="store.customer-marketing.costs"
+              title="Chi phí trong kỳ (theo loại)"
+              subtitle="Marketing được nhận diện tự động theo tên loại"
+              data={data.costBreakdown}
+              rowKey={(c) => c.categoryId}
+              rowClassName={(c) =>
+                c.isMarketing ? 'bg-purple-50/40 dark:bg-purple-950/10' : ''
+              }
+              columns={[
+                {
+                  key: 'categoryName',
+                  label: 'Loại chi phí',
+                  cellClassName: 'font-semibold text-gray-700 dark:text-gray-200',
+                  render: (c) => c.categoryName,
+                },
+                {
+                  key: 'costCount',
+                  label: 'Số mục',
+                  align: 'right',
+                  cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+                  render: (c) => c.costCount,
+                },
+                {
+                  key: 'total',
+                  label: 'Tổng (VND)',
+                  align: 'right',
+                  cellClassName: (c) =>
+                    `font-bold tabular-nums ${c.isMarketing ? 'text-purple-600 dark:text-purple-400' : 'text-gray-700 dark:text-gray-200'}`,
+                  render: (c) => formatVND(c.total),
+                },
+                {
+                  key: 'isMarketing',
+                  label: 'Loại',
+                  align: 'center',
+                  render: (c) =>
+                    c.isMarketing ? (
+                      <span className="text-[11px] px-2 py-0.5 rounded-md bg-purple-100 text-purple-700 dark:bg-purple-950/30 dark:text-purple-300">
+                        Marketing
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-gray-400">Vận hành</span>
+                    ),
+                },
+              ] satisfies ReportTableColumn<CustomerMarketingReportData['costBreakdown'][number]>[]}
+            />
           )}
 
           {/* Channel revenues */}
@@ -279,79 +281,92 @@ export default function StoreCustomerMarketingReportPage() {
           </div>
 
           {/* Top promotions */}
-          <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl shadow-sm p-6">
-            <h2 className="text-lg font-bold mb-4">Hiệu quả khuyến mãi (Top 10)</h2>
-            <div className="overflow-x-auto rounded-lg border border-gray-100 dark:border-gray-800">
-              <table className="min-w-full divide-y divide-gray-100 dark:divide-gray-800 text-sm">
-                <thead className="bg-gray-50 dark:bg-gray-800/50">
-                  <tr>
-                    <th className="px-4 py-2.5 text-center font-bold text-gray-500 uppercase tracking-wider w-12">#</th>
-                    <th className="px-4 py-2.5 text-left font-bold text-gray-500 uppercase tracking-wider">Mã / Tên</th>
-                    <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Số đơn</th>
-                    <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Tổng giảm</th>
-                    <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Doanh thu attribute</th>
-                    <th className="px-4 py-2.5 text-right font-bold text-gray-500 uppercase tracking-wider">Giảm/đơn</th>
-                    <th className="px-4 py-2.5 text-left font-bold text-gray-500 uppercase tracking-wider">Top SP</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {data.topPromotions.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="px-4 py-8 text-center text-gray-500">
-                        Không có promotion nào được áp dụng trong kỳ.
-                      </td>
-                    </tr>
-                  ) : (
-                    data.topPromotions.map((p, idx) => (
-                      <tr key={p.promotionId} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/20">
-                        <td className="px-4 py-2.5 text-center text-gray-500">{idx + 1}</td>
-                        <td className="px-4 py-2.5">
-                          <div className="font-semibold text-gray-800 dark:text-gray-100">
-                            {p.promotionName || '(Không tên)'}
-                          </div>
-                          {p.promotionCode && (
-                            <div className="text-xs text-gray-400">{p.promotionCode}</div>
-                          )}
-                        </td>
-                        <td className="px-4 py-2.5 text-right text-gray-600 dark:text-gray-300">
-                          {formatNumber(p.ordersApplied)}
-                        </td>
-                        <td className="px-4 py-2.5 text-right text-rose-600 dark:text-rose-400 font-semibold">
-                          -{formatVND(p.totalDiscountAmount)}
-                        </td>
-                        <td className="px-4 py-2.5 text-right text-emerald-600 dark:text-emerald-400 font-bold">
-                          {formatVND(p.attributedRevenue)}
-                        </td>
-                        <td className="px-4 py-2.5 text-right text-gray-600 dark:text-gray-300">
-                          {formatVND(p.averageDiscountPerOrder)}
-                        </td>
-                        <td className="px-4 py-2.5">
-                          {p.topProducts.length === 0 ? (
-                            <span className="text-xs text-gray-400">—</span>
-                          ) : (
-                            <div className="flex flex-wrap gap-1 max-w-md">
-                              {p.topProducts.slice(0, 3).map((tp) => (
-                                <span key={tp.productId}
-                                      className="text-[11px] px-2 py-0.5 rounded-md bg-brand-50 text-brand-700 dark:bg-brand-950/30 dark:text-brand-300"
-                                      title={`SL ${tp.quantity} • ${formatVND(tp.revenue)}`}>
-                                  {tp.productName} ×{tp.quantity}
-                                </span>
-                              ))}
-                              {p.topProducts.length > 3 && (
-                                <span className="text-[11px] px-2 py-0.5 rounded-md bg-gray-100 text-gray-500 dark:bg-gray-800/40 dark:text-gray-400">
-                                  +{p.topProducts.length - 3} sp
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <p className="text-xs text-gray-400 mt-3">
+          <div className="space-y-2">
+            <ReportTable
+              tableId="store.customer-marketing.promotions"
+              title="Hiệu quả khuyến mãi (Top 10)"
+              data={data.topPromotions}
+              rowKey={(p) => p.promotionId}
+              emptyDescription="Không có promotion nào được áp dụng trong kỳ."
+              columns={[
+                {
+                  key: 'rank',
+                  label: '#',
+                  align: 'center',
+                  headerClassName: 'w-12',
+                  cellClassName: 'text-gray-500',
+                  render: (_p, idx) => idx + 1,
+                },
+                {
+                  key: 'promotionName',
+                  label: 'Mã / Tên',
+                  render: (p) => (
+                    <div>
+                      <div className="font-semibold text-gray-800 dark:text-gray-100">
+                        {p.promotionName || '(Không tên)'}
+                      </div>
+                      {p.promotionCode && (
+                        <div className="text-xs text-gray-400">{p.promotionCode}</div>
+                      )}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'ordersApplied',
+                  label: 'Số đơn',
+                  align: 'right',
+                  cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+                  render: (p) => formatNumber(p.ordersApplied),
+                },
+                {
+                  key: 'totalDiscountAmount',
+                  label: 'Tổng giảm',
+                  align: 'right',
+                  cellClassName: 'text-rose-600 dark:text-rose-400 font-semibold tabular-nums',
+                  render: (p) => `-${formatVND(p.totalDiscountAmount)}`,
+                },
+                {
+                  key: 'attributedRevenue',
+                  label: 'Doanh thu attribute',
+                  align: 'right',
+                  cellClassName: 'text-emerald-600 dark:text-emerald-400 font-bold tabular-nums',
+                  render: (p) => formatVND(p.attributedRevenue),
+                },
+                {
+                  key: 'averageDiscountPerOrder',
+                  label: 'Giảm/đơn',
+                  align: 'right',
+                  cellClassName: 'text-gray-600 dark:text-gray-300 tabular-nums',
+                  render: (p) => formatVND(p.averageDiscountPerOrder),
+                },
+                {
+                  key: 'topProducts',
+                  label: 'Top SP',
+                  render: (p) =>
+                    p.topProducts.length === 0 ? (
+                      <span className="text-xs text-gray-400">—</span>
+                    ) : (
+                      <div className="flex flex-wrap gap-1 max-w-md">
+                        {p.topProducts.slice(0, 3).map((tp) => (
+                          <span
+                            key={tp.productId}
+                            className="text-[11px] px-2 py-0.5 rounded-md bg-brand-50 text-brand-700 dark:bg-brand-950/30 dark:text-brand-300"
+                            title={`SL ${tp.quantity} • ${formatVND(tp.revenue)}`}
+                          >
+                            {tp.productName} ×{tp.quantity}
+                          </span>
+                        ))}
+                        {p.topProducts.length > 3 && (
+                          <span className="text-[11px] px-2 py-0.5 rounded-md bg-gray-100 text-gray-500 dark:bg-gray-800/40 dark:text-gray-400">
+                            +{p.topProducts.length - 3} sp
+                          </span>
+                        )}
+                      </div>
+                    ),
+                },
+              ] satisfies ReportTableColumn<CustomerMarketingReportData['topPromotions'][number]>[]}
+            />
+            <p className="text-xs text-gray-400 px-1">
               <strong>Doanh thu attribute</strong>: tổng FinalAmount của các đơn có dùng promotion (không phải lợi nhuận
               do promotion mang lại — promo có thể là nguyên nhân chính hay phụ).
               Cột <strong>Top SP</strong> là các sản phẩm xuất hiện nhiều nhất trong các đơn dùng promo.

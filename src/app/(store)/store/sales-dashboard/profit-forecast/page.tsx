@@ -7,6 +7,7 @@ import { DollarLineIcon, PieChartIcon, BoxCubeIcon } from '@/icons';
 import ExportExcelButton from '../components/ExportExcelButton';
 import { useStoreDashboardFilters } from '../hooks/useStoreDashboardFilters';
 import { buildScopeHeaderRows, exportSheetsToExcel } from '../utils/excelExport';
+import { ReportTable, ReportTableColumn } from '@/components/sales-dashboard/ReportTable';
 
 const formatVND = (v: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(v || 0);
@@ -94,7 +95,7 @@ export default function StoreProfitForecastPage() {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 text-gray-800 dark:text-gray-100">
+    <div className="w-full space-y-6 text-gray-800 dark:text-gray-100">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-brand-600 to-indigo-600 dark:from-brand-400 dark:to-indigo-400 bg-clip-text text-transparent">
@@ -176,40 +177,49 @@ export default function StoreProfitForecastPage() {
             chi phí vận hành khác được scale theo số ngày lên cả tháng.
           </div>
 
-          <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5">
-            <h2 className="text-lg font-semibold mb-4">Chi phí vận hành tháng này theo danh mục (đã loại NVL)</h2>
-            {data.costBreakdown.length === 0 ? (
-              <p className="text-sm text-gray-500 dark:text-gray-400">Chưa cấu hình chi phí. Vào trang chi tiết cửa hàng để nhập chi phí hàng tháng.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-gray-500 dark:text-gray-400 border-b dark:border-gray-700">
-                      <th className="py-2 pr-2">Loại chi phí</th>
-                      <th className="py-2 pr-2 text-right">Số mục</th>
-                      <th className="py-2 pr-2 text-right">Thực tế tháng</th>
-                      <th className="py-2 pr-2 text-right">Tỷ trọng</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.costBreakdown.map((c) => (
-                      <tr key={c.categoryId} className="border-b dark:border-gray-700">
-                        <td className="py-2 pr-2">
-                          {c.categoryName}
-                          {c.isMarketing && (
-                            <span className="ml-2 px-1.5 py-0.5 rounded text-xs bg-pink-100 text-pink-700">MKT</span>
-                          )}
-                        </td>
-                        <td className="py-2 pr-2 text-right">{formatNumber(c.costCount)}</td>
-                        <td className="py-2 pr-2 text-right">{formatVND(c.total)}</td>
-                        <td className="py-2 pr-2 text-right">{c.sharePercent}%</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          <ReportTable
+            tableId="store.profit-forecast.costs"
+            title="Chi phí vận hành tháng này theo danh mục (đã loại NVL)"
+            data={data.costBreakdown}
+            rowKey={(c) => c.categoryId}
+            emptyTitle="Chưa cấu hình chi phí"
+            emptyDescription="Vào trang chi tiết cửa hàng để nhập chi phí hàng tháng."
+            columns={[
+              {
+                key: 'categoryName',
+                label: 'Loại chi phí',
+                render: (c) => (
+                  <span>
+                    {c.categoryName}
+                    {c.isMarketing && (
+                      <span className="ml-2 px-1.5 py-0.5 rounded text-xs bg-pink-100 text-pink-700 dark:bg-pink-950/30 dark:text-pink-300">MKT</span>
+                    )}
+                  </span>
+                ),
+              },
+              {
+                key: 'costCount',
+                label: 'Số mục',
+                align: 'right',
+                cellClassName: 'tabular-nums',
+                render: (c) => formatNumber(c.costCount),
+              },
+              {
+                key: 'total',
+                label: 'Thực tế tháng',
+                align: 'right',
+                cellClassName: 'tabular-nums',
+                render: (c) => formatVND(c.total),
+              },
+              {
+                key: 'sharePercent',
+                label: 'Tỷ trọng',
+                align: 'right',
+                cellClassName: 'tabular-nums',
+                render: (c) => `${c.sharePercent}%`,
+              },
+            ] satisfies ReportTableColumn<ProfitForecastData['costBreakdown'][number]>[]}
+          />
         </>
       )}
     </div>

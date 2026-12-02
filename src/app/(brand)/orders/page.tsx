@@ -7,23 +7,23 @@ import { getStores } from '@/services/stores';
 import { getOrders, updateOrder, OrderItem } from '@/services/orders';
 import { getPaymentTypesByBrand, PaymentType } from '@/services/paymentTypes';
 import { Modal } from '@/components/ui/modal';
-import DatePicker from '@/components/form/date-picker';
+import DashboardFilters from '@/components/sales-dashboard/DashboardFilters';
 import { getPresetDateRange } from '@/lib/vietnamDate';
-import {
-  TaskIcon,
-  GridIcon
-} from '@/icons';
+import { TaskIcon } from '@/icons';
 import { getSourceOrders } from '@/services/sourceOrders';
 import { SourceOrder } from '@/types/sourceOrder';
+import ReportTable, { type ReportTableColumn } from '@/components/sales-dashboard/ReportTable';
 
 type BrandStore = {
   id?: number;
   storeId?: number;
   name?: string;
   storeName?: string;
+  brandId?: number;
 };
 
 const STATUS_MAPPINGS: Record<number, { text: string; badgeClass: string }> = {
+  19: { text: 'Chờ thanh toán', badgeClass: 'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:border-amber-800' },
   8: { text: 'Mới', badgeClass: 'bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:border-blue-800' },
   10: { text: 'Đang xử lý', badgeClass: 'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:border-amber-800' },
   17: { text: 'POS Đang xử lý', badgeClass: 'bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-700' },
@@ -112,23 +112,6 @@ export default function OrdersPage() {
   const [selectedPaymentType, setSelectedPaymentType] = useState<number | ''>('');
   const [isSavingOrder, setIsSavingOrder] = useState<boolean>(false);
 
-  const dateRange = `${fromDate} to ${toDate}`;
-
-  const handleDateRangeChange = React.useCallback((selectedDates: Date[], dateStr: string) => {
-    // Only apply when the picker produced a range string or two+ dates.
-    if (dateStr.includes(' to ') || selectedDates.length >= 2) {
-      const parts = dateStr.split(' to ');
-      const from = parts[0];
-      const to = parts[1] || parts[0];
-
-      if (from) {
-        setFromDate(from);
-        setToDate(to || from);
-        setPage(1);
-      }
-    }
-  }, []);
-
   // Fetch brand stores
   useEffect(() => {
     const fetchStores = async () => {
@@ -139,9 +122,6 @@ export default function OrdersPage() {
         if (res && res.data) {
           const items = res.data.items || res.data;
           setStores(items);
-          if (items.length > 0) {
-            setSelectedStoreId(items[0].id || items[0].storeId);
-          }
         }
       } catch (err) {
         console.error('Failed to fetch stores:', err);
@@ -193,13 +173,25 @@ export default function OrdersPage() {
   const loadOrders = useCallback(async (pageNum: number, pageSize: number) => {
     setOrdersLoading(true);
     try {
+      const storeIdParam = selectedStoreId !== '' ? Number(selectedStoreId) : null;
+      const fallbackBrandId = stores[0]?.brandId;
+      const brandIdParam = useAuthStore.getState().user?.brandId ?? fallbackBrandId;
+
+      if (!storeIdParam && !brandIdParam) {
+        setOrders([]);
+        setTotalPages(1);
+        setTotalItems(0);
+        return;
+      }
+
       const res = await getOrders(
-        Number(selectedStoreId),
+        storeIdParam,
         pageNum,
         pageSize,
         statusFilter !== '' ? Number(statusFilter) : null,
         fromDate ? `${fromDate}T00:00:00` : null,
-        toDate ? `${toDate}T23:59:59` : null
+        toDate ? `${toDate}T23:59:59` : null,
+        !storeIdParam && brandIdParam ? Number(brandIdParam) : null
       );
       if (res && res.data) {
         setOrders(res.data.items || []);
@@ -217,13 +209,13 @@ export default function OrdersPage() {
     } finally {
       setOrdersLoading(false);
     }
-  }, [selectedStoreId, statusFilter, fromDate, toDate]);
+  }, [selectedStoreId, stores, statusFilter, fromDate, toDate]);
 
   useEffect(() => {
-    if (selectedStoreId) {
+    if (!storesLoading) {
       void loadOrders(page, size);
     }
-  }, [selectedStoreId, page, size, loadOrders]);
+  }, [storesLoading, page, size, loadOrders]);
 
   // Local filtering by search term (Invoice ID), type filter and payment filter
   const filteredOrders = useMemo(() => {
@@ -243,12 +235,183 @@ export default function OrdersPage() {
     });
   }, [orders, searchTerm, typeFilter, paymentFilter, sourceFilter]);
 
-  const handleViewDetail = (order: OrderItem) => {
+  const handleViewDetail = useCallback((order: OrderItem) => {
     setSelectedOrder(order);
     setSelectedStatus(order.orderStatus);
     setSelectedPaymentType(order.payments?.[0]?.type ?? '');
     setIsDetailOpen(true);
-  };
+  }, []);
+
+  const storeNameById = useMemo(() => {
+    const map = new Map<number, string>();
+    stores.forEach((s) => {
+      const id = Number(s.id || s.storeId || 0);
+      const name = s.name || s.storeName;
+      if (id > 0 && name) {
+        map.set(id, name);
+      }
+    });
+    return map;
+  }, [stores]);
+
+  const orderColumns = useMemo<ReportTableColumn<OrderItem>[]>(
+    () => [
+      {
+        key: 'index',
+        label: 'STT',
+        align: 'center',
+        hideable: false,
+        cellClassName: 'text-gray-400',
+        render: (_order, index) => (page - 1) * size + index + 1,
+      },
+      {
+        key: 'invoiceId',
+        label: 'Mã Hóa Đơn',
+        align: 'left',
+        sticky: true,
+        cellClassName: 'font-semibold text-brand-600 dark:text-brand-400 whitespace-nowrap',
+        render: (order) => order.invoiceId || `#${order.orderId}`,
+      },
+      {
+        key: 'storeName',
+        label: 'Cửa Hàng',
+        align: 'left',
+        cellClassName: 'font-medium text-gray-700 dark:text-gray-200 whitespace-nowrap',
+        render: (order) => order.storeName || storeNameById.get(order.storeId) || '—',
+      },
+      {
+        key: 'orderType',
+        label: 'Loại Đơn',
+        align: 'center',
+        render: (order) => {
+          const typeConf = ORDER_TYPE_MAPPINGS[order.orderType] || {
+            text: 'Khác',
+            badgeClass: 'bg-gray-100 text-gray-600',
+          };
+          return (
+            <span
+              className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${typeConf.badgeClass}`}
+            >
+              {typeConf.text}
+            </span>
+          );
+        },
+      },
+      {
+        key: 'sourceOrder',
+        label: 'Nguồn Đơn',
+        align: 'center',
+        render: (order) => {
+          const matchedSource = sourceOrders.find(
+            (s) => s.id === order.sourceId || s.id === order.sourceType,
+          );
+          const sourceName = matchedSource?.name || order.sourceName || 'Tại quầy';
+          const code = matchedSource?.code?.toUpperCase() || '';
+
+          let badgeStyle =
+            'bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-800';
+          if (code.includes('GRAB') || sourceName.toLowerCase().includes('grab')) {
+            badgeStyle =
+              'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800';
+          } else if (code.includes('SHOPEE') || sourceName.toLowerCase().includes('shopee')) {
+            badgeStyle =
+              'bg-orange-50 text-orange-700 border border-orange-200 dark:bg-orange-900/30 dark:text-orange-300 dark:border-orange-800';
+          } else if (
+            code.includes('MANG_DI') ||
+            sourceName.toLowerCase().includes('mang đi') ||
+            sourceName.toLowerCase().includes('mang về')
+          ) {
+            badgeStyle =
+              'bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-300 dark:border-indigo-800';
+          }
+
+          return (
+            <span
+              className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${badgeStyle}`}
+            >
+              {sourceName}
+            </span>
+          );
+        },
+      },
+      {
+        key: 'orderStatus',
+        label: 'Trạng Thái',
+        align: 'center',
+        render: (order) => {
+          const statusConf = STATUS_MAPPINGS[order.orderStatus] || {
+            text: 'Không xác định',
+            badgeClass: 'bg-gray-100 text-gray-600',
+          };
+          return (
+            <span
+              className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${statusConf.badgeClass}`}
+            >
+              {statusConf.text}
+            </span>
+          );
+        },
+      },
+      {
+        key: 'payments',
+        label: 'Thanh Toán',
+        align: 'left',
+        cellClassName: 'text-gray-700 dark:text-gray-300 font-medium',
+        render: (order) => formatPaymentNames(order),
+      },
+      {
+        key: 'checkInDate',
+        label: 'Thời Gian Đặt',
+        align: 'left',
+        cellClassName: 'text-gray-600 dark:text-gray-400',
+        render: (order) => formatDate(order.checkInDate),
+      },
+      {
+        key: 'itemCount',
+        label: 'Số Sản Phẩm',
+        align: 'center',
+        cellClassName: 'font-medium text-gray-700 dark:text-gray-300',
+        render: (order) => order.itemCount,
+      },
+      {
+        key: 'totalAmount',
+        label: 'Tổng Cộng',
+        align: 'right',
+        cellClassName: 'text-gray-600 dark:text-gray-400 font-medium whitespace-nowrap',
+        render: (order) => formatVND(order.totalAmount),
+      },
+      {
+        key: 'discount',
+        label: 'Chiết Khấu',
+        align: 'right',
+        cellClassName: 'text-red-500 font-medium whitespace-nowrap',
+        render: (order) =>
+          order.discount > 0 ? `-${formatVND(order.discount)}` : formatVND(0),
+      },
+      {
+        key: 'finalAmount',
+        label: 'Thực Thu',
+        align: 'right',
+        cellClassName: 'text-gray-900 dark:text-gray-100 font-extrabold whitespace-nowrap',
+        render: (order) => formatVND(order.finalAmount),
+      },
+      {
+        key: 'actions',
+        label: 'Thao Tác',
+        align: 'center',
+        hideable: false,
+        render: (order) => (
+          <button
+            onClick={() => handleViewDetail(order)}
+            className="bg-emerald-50 hover:bg-[#00a651] hover:text-white dark:bg-emerald-950/20 text-emerald-600 border border-emerald-200 dark:border-emerald-900 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all"
+          >
+            Chi tiết
+          </button>
+        ),
+      },
+    ],
+    [page, size, sourceOrders, storeNameById, handleViewDetail],
+  );
 
   const handleUpdateOrder = async () => {
     if (!selectedOrder) return;
@@ -273,7 +436,7 @@ export default function OrdersPage() {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 text-gray-800 dark:text-gray-100">
+    <div className="w-full space-y-6 text-gray-800 dark:text-gray-100">
 
       {/* ── Header & Title ────────────────────────────────────────── */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5">
@@ -285,195 +448,146 @@ export default function OrdersPage() {
       </div>
 
       {/* ── Filters Section ──────────────────────────────────────── */}
-      <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl p-5 shadow-xl shadow-gray-100/50 dark:shadow-none space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-          {/* Store Selector */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
-              Cửa Hàng
-            </label>
-            <select
-              value={selectedStoreId}
-              onChange={(e) => {
-                setSelectedStoreId(e.target.value ? Number(e.target.value) : '');
-                setPage(1);
-              }}
-              disabled={storesLoading}
-              className="w-full bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all outline-none disabled:opacity-50"
-            >
-              {storesLoading ? (
-                <option value="">Đang tải cửa hàng...</option>
-              ) : (
-                <>
-                  <option value="" disabled>-- Chọn cửa hàng --</option>
-                  {stores.map((s) => (
-                    <option key={s.id || s.storeId} value={s.id || s.storeId}>
-                      {s.name || s.storeName}
-                    </option>
-                  ))}
-                </>
-              )}
-            </select>
-          </div>
-
-          {/* Status Filter */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
-              Trạng Thái Đơn Hàng
-            </label>
-            <select
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value !== '' ? Number(e.target.value) : '');
-                setPage(1);
-              }}
-              className="w-full bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all outline-none"
-            >
-              <option value="">Tất cả trạng thái</option>
-              {Object.entries(STATUS_MAPPINGS).map(([code, config]) => (
-                <option key={code} value={code}>
-                  {config.text}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Type Filter */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
-              Loại Hóa Đơn
-            </label>
-            <select
-              value={typeFilter}
-              onChange={(e) => {
-                setTypeFilter(e.target.value !== '' ? Number(e.target.value) : '');
-              }}
-              className="w-full bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all outline-none"
-            >
-              <option value="">Tất cả loại hình</option>
-              {Object.entries(ORDER_TYPE_MAPPINGS).map(([code, config]) => (
-                <option key={code} value={code}>
-                  {config.text}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Source Order Filter */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
-              Nguồn Đơn (Kênh)
-            </label>
-            <select
-              value={sourceFilter}
-              onChange={(e) => {
-                setSourceFilter(e.target.value !== '' ? Number(e.target.value) : '');
-                setPage(1);
-              }}
-              className="w-full bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all outline-none"
-            >
-              <option value="">Tất cả kênh bán</option>
-              {sourceOrders.map((so) => (
-                <option key={so.id} value={so.id}>
-                  {so.name} ({so.code})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Payment Filter */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
-              Thanh Toán
-            </label>
-            <select
-              value={paymentFilter}
-              onChange={(e) => {
-                setPaymentFilter(e.target.value !== '' ? Number(e.target.value) : '');
-              }}
-              disabled={paymentTypesLoading}
-              className="w-full bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all outline-none disabled:opacity-50"
-            >
-              <option value="">
-                {paymentTypesLoading ? 'Đang tải...' : 'Tất cả thanh toán'}
-              </option>
-              {paymentTypes.map((pt) => {
-                const ptId = pt.id ?? pt.paymentTypeId;
-                return (
-                  <option key={ptId} value={ptId}>
-                    {pt.name || `Loại ${ptId}`}
+      <DashboardFilters
+        stores={stores}
+        storesLoading={storesLoading}
+        selectedStoreId={selectedStoreId}
+        fromDate={fromDate}
+        toDate={toDate}
+        onStoreChange={(id) => {
+          setSelectedStoreId(id);
+          setPage(1);
+        }}
+        onDateRangeChange={(from, to) => {
+          setFromDate(from);
+          setToDate(to);
+          setPage(1);
+        }}
+        datePickerId="brand-orders-date-range"
+        extraFilters={
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {/* Status Filter */}
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                Trạng Thái Đơn Hàng
+              </label>
+              <select
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value !== '' ? Number(e.target.value) : '');
+                  setPage(1);
+                }}
+                className="w-full bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all outline-none h-[42px]"
+              >
+                <option value="">Tất cả trạng thái</option>
+                {Object.entries(STATUS_MAPPINGS).map(([code, config]) => (
+                  <option key={code} value={code}>
+                    {config.text}
                   </option>
-                );
-              })}
-            </select>
-          </div>
+                ))}
+              </select>
+            </div>
 
-          {/* Date Picker */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
-              Khoảng Thời Gian
-            </label>
-            <DatePicker
-              id="orders-date-range"
-              mode="range"
-              defaultDate={dateRange}
-              onChange={handleDateRangeChange}
-            />
-          </div>
-        </div>
+            {/* Type Filter */}
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                Loại Hóa Đơn
+              </label>
+              <select
+                value={typeFilter}
+                onChange={(e) => {
+                  setTypeFilter(e.target.value !== '' ? Number(e.target.value) : '');
+                }}
+                className="w-full bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all outline-none h-[42px]"
+              >
+                <option value="">Tất cả loại hình</option>
+                {Object.entries(ORDER_TYPE_MAPPINGS).map(([code, config]) => (
+                  <option key={code} value={code}>
+                    {config.text}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-        <div className="flex flex-col md:flex-row justify-between items-center gap-4 pt-2 border-t border-gray-100 dark:border-gray-800/80">
-          {/* Text Search */}
-          <div className="w-full md:w-72 flex items-center gap-2">
-            <input
-              type="text"
-              placeholder="Tìm theo Mã Hóa Đơn hoặc ID..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 outline-none"
-            />
-          </div>
+            {/* Source Order Filter */}
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                Nguồn Đơn (Kênh)
+              </label>
+              <select
+                value={sourceFilter}
+                onChange={(e) => {
+                  setSourceFilter(e.target.value !== '' ? Number(e.target.value) : '');
+                  setPage(1);
+                }}
+                className="w-full bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all outline-none h-[42px]"
+              >
+                <option value="">Tất cả kênh bán</option>
+                {sourceOrders.map((so) => (
+                  <option key={so.id} value={so.id}>
+                    {so.name} ({so.code})
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div className="flex items-center gap-2 text-sm text-gray-500">
-            <span>Hiển thị</span>
-            <select
-              value={size}
-              onChange={(e) => {
-                const nextSize = Number(e.target.value);
-                setSize(nextSize);
-                setPage(1);
-                if (selectedStoreId) {
-                  void loadOrders(1, nextSize);
-                }
-              }}
-              className="border border-gray-300 dark:border-gray-700 rounded-lg px-2 py-1 outline-none focus:border-brand-500 dark:bg-gray-800"
-            >
-              <option value={10}>10 dòng</option>
-              <option value={20}>20 dòng</option>
-              <option value={50}>50 dòng</option>
-              <option value={100}>100 dòng</option>
-            </select>
-            <span>trong tổng số <b>{totalItems}</b> đơn hàng</span>
+            {/* Payment Filter */}
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                Thanh Toán
+              </label>
+              <select
+                value={paymentFilter}
+                onChange={(e) => {
+                  setPaymentFilter(e.target.value !== '' ? Number(e.target.value) : '');
+                }}
+                disabled={paymentTypesLoading}
+                className="w-full bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all outline-none disabled:opacity-50 h-[42px]"
+              >
+                <option value="">
+                  {paymentTypesLoading ? 'Đang tải...' : 'Tất cả thanh toán'}
+                </option>
+                {paymentTypes.map((pt) => {
+                  const ptId = pt.id ?? pt.paymentTypeId;
+                  return (
+                    <option key={ptId} value={ptId}>
+                      {pt.name || `Loại ${ptId}`}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
           </div>
-        </div>
-      </div>
+        }
+      />
 
       {/* ── Order List Table ─────────────────────────────────────── */}
-      <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl shadow-xl shadow-gray-100/50 dark:shadow-none overflow-hidden">
-        {ordersLoading ? (
-          <div className="flex flex-col items-center justify-center py-20 gap-3">
-            <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-brand-600"></div>
-            <p className="text-sm font-semibold text-gray-500 dark:text-gray-400">Đang tải danh sách đơn hàng...</p>
-          </div>
-        ) : !selectedStoreId ? (
-          <div className="flex flex-col items-center justify-center py-20 text-center px-4">
-            <div className="h-16 w-16 bg-amber-50 dark:bg-amber-900/20 text-amber-500 rounded-full flex items-center justify-center mb-4">
-              <GridIcon className="h-8 w-8" />
-            </div>
-            <h3 className="text-lg font-bold text-gray-700 dark:text-gray-300">Vui lòng chọn cửa hàng</h3>
-            <p className="text-sm text-gray-400 max-w-sm mt-1">Chọn một cửa hàng trong hệ thống để tải danh sách lịch sử đơn hàng chi tiết.</p>
-          </div>
-        ) : filteredOrders.length === 0 ? (
+      <ReportTable
+        tableId="brand.orders"
+        columns={orderColumns}
+        data={filteredOrders}
+        rowKey={(order) => order.orderId}
+        loading={ordersLoading}
+        loadingText="Đang tải danh sách đơn hàng..."
+        search={{
+          value: searchTerm,
+          onChange: setSearchTerm,
+          placeholder: 'Tìm theo Mã Hóa Đơn hoặc ID...',
+        }}
+        paginationMode="server"
+        showPageSizeSelector
+        pageSize={size}
+        pageSizeOptions={[10, 20, 50, 100]}
+        itemLabel="đơn hàng"
+        onPageSizeChange={(nextSize) => {
+          setSize(nextSize);
+          setPage(1);
+        }}
+        currentPage={page}
+        totalPages={totalPages}
+        totalItems={totalItems}
+        onPageChange={(nextPage) => setPage(nextPage)}
+        emptyState={
           <div className="flex flex-col items-center justify-center py-20 text-center px-4">
             <div className="h-16 w-16 bg-gray-50 dark:bg-gray-800/80 text-gray-400 rounded-full flex items-center justify-center mb-4">
               <TaskIcon className="h-8 w-8" />
@@ -481,140 +595,8 @@ export default function OrdersPage() {
             <h3 className="text-lg font-bold text-gray-700 dark:text-gray-300">Không tìm thấy đơn hàng nào</h3>
             <p className="text-sm text-gray-400 max-w-sm mt-1">Không có đơn hàng nào khớp với bộ lọc hoặc khoảng thời gian bạn đã chọn.</p>
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-800 text-sm">
-              <thead className="bg-[#00a651] text-white">
-                <tr>
-                  <th className="px-4 py-3.5 text-center font-semibold border-r border-[#009045]">STT</th>
-                  <th className="px-4 py-3.5 text-left font-semibold border-r border-[#009045]">Mã Hóa Đơn</th>
-                  <th className="px-4 py-3.5 text-center font-semibold border-r border-[#009045]">Loại Đơn</th>
-                  <th className="px-4 py-3.5 text-center font-semibold border-r border-[#009045]">Nguồn Đơn</th>
-                  <th className="px-4 py-3.5 text-center font-semibold border-r border-[#009045]">Trạng Thái</th>
-                  <th className="px-4 py-3.5 text-left font-semibold border-r border-[#009045]">Thanh Toán</th>
-                  <th className="px-4 py-3.5 text-left font-semibold border-r border-[#009045]">Thời Gian Đặt</th>
-                  <th className="px-4 py-3.5 text-center font-semibold border-r border-[#009045]">Số Sản Phẩm</th>
-                  <th className="px-4 py-3.5 text-right font-semibold border-r border-[#009045]">Tổng Cộng</th>
-                  <th className="px-4 py-3.5 text-right font-semibold border-r border-[#009045]">Chiết Khấu</th>
-                  <th className="px-4 py-3.5 text-right font-semibold border-r border-[#009045]">Thực Thu</th>
-                  <th className="px-4 py-3.5 text-center font-semibold">Thao Tác</th>
-                </tr>
-              </thead>
-              <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-800">
-                {filteredOrders.map((order, index) => {
-                  const statusConf = STATUS_MAPPINGS[order.orderStatus] || { text: 'Không xác định', badgeClass: 'bg-gray-100 text-gray-600' };
-                  const typeConf = ORDER_TYPE_MAPPINGS[order.orderType] || { text: 'Khác', badgeClass: 'bg-gray-100 text-gray-600' };
-
-                  return (
-                    <tr key={order.orderId} className="hover:bg-gray-50/55 dark:hover:bg-gray-800/30 transition-colors">
-                      <td className="px-4 py-3 text-center text-gray-400 border-r dark:border-gray-800">
-                        {(page - 1) * size + index + 1}
-                      </td>
-                      <td className="px-4 py-3 font-semibold text-brand-600 dark:text-brand-400 border-r dark:border-gray-800">
-                        {order.invoiceId || `#${order.orderId}`}
-                      </td>
-                      <td className="px-4 py-3 text-center border-r dark:border-gray-800">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${typeConf.badgeClass}`}>
-                          {typeConf.text}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-center border-r dark:border-gray-800">
-                        {(() => {
-                          const matchedSource = sourceOrders.find(
-                            (s) => s.id === order.sourceId || s.id === order.sourceType
-                          );
-                          const sourceName = matchedSource?.name || order.sourceName || 'Tại quầy';
-                          const code = matchedSource?.code?.toUpperCase() || '';
-
-                          let badgeStyle = 'bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-800';
-                          if (code.includes('GRAB') || sourceName.toLowerCase().includes('grab')) {
-                            badgeStyle = 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800';
-                          } else if (code.includes('SHOPEE') || sourceName.toLowerCase().includes('shopee')) {
-                            badgeStyle = 'bg-orange-50 text-orange-700 border border-orange-200 dark:bg-orange-900/30 dark:text-orange-300 dark:border-orange-800';
-                          } else if (code.includes('MANG_DI') || sourceName.toLowerCase().includes('mang đi') || sourceName.toLowerCase().includes('mang về')) {
-                            badgeStyle = 'bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-300 dark:border-indigo-800';
-                          }
-
-                          return (
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${badgeStyle}`}>
-                              {sourceName}
-                            </span>
-                          );
-                        })()}
-                      </td>
-                      <td className="px-4 py-3 text-center border-r dark:border-gray-800">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${statusConf.badgeClass}`}>
-                          {statusConf.text}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-left border-r dark:border-gray-800 text-gray-700 dark:text-gray-300 font-medium">
-                        {formatPaymentNames(order)}
-                      </td>
-                      <td className="px-4 py-3 text-gray-600 dark:text-gray-400 border-r dark:border-gray-800">
-                        {formatDate(order.checkInDate)}
-                      </td>
-                      <td className="px-4 py-3 text-center font-medium border-r dark:border-gray-800 text-gray-700 dark:text-gray-300">
-                        {order.itemCount}
-                      </td>
-                      <td className="px-4 py-3 text-right text-gray-600 dark:text-gray-400 border-r dark:border-gray-800 font-medium">
-                        {formatVND(order.totalAmount)}
-                      </td>
-                      <td className="px-4 py-3 text-right text-red-500 border-r dark:border-gray-800 font-medium">
-                        {order.discount > 0 ? `-${formatVND(order.discount)}` : formatVND(0)}
-                      </td>
-                      <td className="px-4 py-3 text-right text-gray-900 dark:text-gray-100 font-extrabold border-r dark:border-gray-800">
-                        {formatVND(order.finalAmount)}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <button
-                          onClick={() => handleViewDetail(order)}
-                          className="bg-emerald-50 hover:bg-[#00a651] hover:text-white dark:bg-emerald-950/20 text-emerald-600 border border-emerald-200 dark:border-emerald-900 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all"
-                        >
-                          Chi tiết
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {/* ── Table Footer / Pagination ─────────────────────────────── */}
-        {!ordersLoading && filteredOrders.length > 0 && (
-          <div className="flex flex-col md:flex-row items-center justify-between gap-4 px-6 py-4 border-t border-gray-100 dark:border-gray-800/80 bg-gray-50/50 dark:bg-gray-800/20">
-            <span className="text-sm text-gray-500">
-              Trang <b>{page}</b> / <b>{totalPages}</b>
-            </span>
-
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => {
-                  const nextPage = Math.max(page - 1, 1);
-                  setPage(nextPage);
-                  void loadOrders(nextPage, size);
-                }}
-                disabled={page === 1}
-                className="border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 rounded-lg px-3.5 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                Trang Trước
-              </button>
-              <button
-                onClick={() => {
-                  const nextPage = Math.min(page + 1, totalPages);
-                  setPage(nextPage);
-                  void loadOrders(nextPage, size);
-                }}
-                disabled={page === totalPages}
-                className="border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 rounded-lg px-3.5 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                Trang Sau
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+        }
+      />
 
       {/* ── Order Detail Modal ────────────────────────────────────── */}
       <Modal
