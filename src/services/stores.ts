@@ -105,6 +105,31 @@ export interface StoreExportSettings {
   exportMode: number; // 0 = Individual, 1 = Merged
 }
 
+export interface StoreAccount {
+  id: string;
+  userName: string;
+  email?: string | null;
+  fullName?: string | null;
+  roles: string[];
+}
+
+export interface ResetStorePasswordPayload {
+  accountId?: string;
+  newPassword: string;
+  confirmNewPassword: string;
+}
+
+export const getStoreAccounts = async (id: number) => {
+  return await apiClient(`/stores/${id}/accounts`);
+};
+
+export const resetStorePassword = async (id: number, data: ResetStorePasswordPayload) => {
+  return await apiClient(`/stores/${id}/reset-password`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+};
+
 export const updateStoreExportSettings = async (id: string, data: StoreExportSettings) => {
   return await apiClient(`/stores/${id}/export-settings`, {
     method: 'PUT',

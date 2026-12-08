@@ -4,9 +4,11 @@ import { Dropdown } from "../ui/dropdown/Dropdown";
 import { DropdownItem } from "../ui/dropdown/DropdownItem";
 import { useAuthStore } from "@/store/authStore";
 import { useRouter } from "next/navigation";
+import ChangePasswordModal from "../modals/ChangePasswordModal";
 
 export default function UserDropdown() {
   const [isOpen, setIsOpen] = useState(false);
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const { user, logout } = useAuthStore();
   const router = useRouter();
 
@@ -106,6 +108,32 @@ export default function UserDropdown() {
               Hồ sơ cá nhân
             </DropdownItem>
           </li>
+          <li>
+            <DropdownItem
+              onClick={() => {
+                closeDropdown();
+                setIsChangePasswordOpen(true);
+              }}
+              tag="button"
+              className="flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-gray-700 rounded-lg hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800 transition"
+            >
+              <svg
+                className="w-4 h-4 text-gray-500 dark:text-gray-400"
+                viewBox="0 0 24 24"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M7 10V7a5 5 0 0 1 10 0v3M6.75 10h10.5A1.75 1.75 0 0 1 19 11.75v7.5A1.75 1.75 0 0 1 17.25 21H6.75A1.75 1.75 0 0 1 5 19.25v-7.5A1.75 1.75 0 0 1 6.75 10Zm5.25 4v3"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              Đổi mật khẩu
+            </DropdownItem>
+          </li>
         </ul>
 
         <button
@@ -128,6 +156,10 @@ export default function UserDropdown() {
           Đăng xuất
         </button>
       </Dropdown>
+      <ChangePasswordModal
+        isOpen={isChangePasswordOpen}
+        onClose={() => setIsChangePasswordOpen(false)}
+      />
     </div>
   );
 }

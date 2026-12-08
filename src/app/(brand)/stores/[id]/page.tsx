@@ -4,6 +4,7 @@ import { useRouter, useParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { api } from '@/services/apiClient';
 import { deleteStore } from '@/services/stores';
+import ResetStorePasswordModal from '@/components/modals/ResetStorePasswordModal';
 import {
   Cost,
   CostCategory,
@@ -95,6 +96,7 @@ export default function StoreDetailPage() {
   const [editRunReport, setEditRunReport] = useState(true);
 
   const [infoSaving, setInfoSaving] = useState(false);
+  const [isResetPasswordOpen, setIsResetPasswordOpen] = useState(false);
 
   // ── Cost state ──
   const [costs, setCosts] = useState<Cost[]>([]);
@@ -412,6 +414,12 @@ export default function StoreDetailPage() {
         </div>
         {store && !isEditingInfo && (
           <div className="flex items-center gap-3">
+            <button
+              onClick={() => setIsResetPasswordOpen(true)}
+              className="px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700 transition-all duration-200"
+            >
+              Đổi mật khẩu
+            </button>
             <button
               onClick={startEditInfo}
               className="px-4 py-2 text-sm font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-all duration-200 shadow hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
@@ -1249,6 +1257,13 @@ export default function StoreDetailPage() {
           )}
         </div>
       )}
+
+      <ResetStorePasswordModal
+        isOpen={isResetPasswordOpen}
+        onClose={() => setIsResetPasswordOpen(false)}
+        storeId={storeId}
+        storeName={store?.name}
+      />
     </div>
   );
 }
