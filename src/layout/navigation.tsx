@@ -58,6 +58,11 @@ export function getNavigation(role: string | undefined): NavItem[] {
           name: "AI Offer Cá nhân hóa",
           path: "/ai-offers",
         },
+        {
+          icon: <GridIcon />,
+          name: "Khách hàng",
+          path: "/customers",
+        },
       ];
 
     case "BrandManager":
@@ -98,6 +103,7 @@ export function getNavigation(role: string | undefined): NavItem[] {
             { name: "Dùng thử sản phẩm", path: "/product-trials" },
             { name: "Giới thiệu bạn bè", path: "/referral-program" },
             { name: "Voucher chào mừng", path: "/welcome-vouchers" },
+            { name: "Khách hàng", path: "/customers" },
             { name: "Mã Voucher", path: "/vouchers" },
             { name: "Ưu đãi đặc biệt", path: "/special-offers" },
             { name: "AI Offer Cá nhân hóa", path: "/ai-offers" },

@@ -50,10 +50,12 @@ export interface CreateVoucherPayload {
   brandId: number;
   customerId?: number;
   code?: string;
-  rewardType: 1 | 2; // 1 = Percentage, 2 = Fixed amount
+  rewardType: 1 | 2 | 4; // 1 = Percentage, 2 = Fixed amount, 4 = FreeProduct
   percentageBasisPoints?: number;
   amount?: number;
   maxDiscountAmount?: number;
+  productId?: number;
+  quantity?: number;
   minOrderAmount?: number;
   validityDays: number;
   note?: string;

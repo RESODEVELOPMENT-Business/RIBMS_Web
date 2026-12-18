@@ -2,6 +2,7 @@ export const WIDE_REPORT_ROUTE_PREFIXES = [
   '/sales-dashboard',
   '/orders',
   '/feedback-reports',
+  '/customers',
   '/store/sales-dashboard',
   '/store/orders',
   '/store/shift-sales',

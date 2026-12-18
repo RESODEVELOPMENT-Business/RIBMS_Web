@@ -1,19 +1,25 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 
-function decodeToken(token: string): any | null {
+interface DecodedProxyToken {
+  exp?: number;
+  role?: string;
+  "http://schemas.microsoft.com/ws/2008/06/identity/claims/role"?: string;
+}
+
+function decodeToken(token: string): DecodedProxyToken | null {
   try {
     const payloadBase64 = token.split('.')[1];
     const normalized = payloadBase64.replace(/-/g, '+').replace(/_/g, '/');
     const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
     const decodedJson = atob(padded);
-    return JSON.parse(decodedJson);
+    return JSON.parse(decodedJson) as DecodedProxyToken;
   } catch {
     return null;
   }
 }
 
-function isTokenExpired(decoded: any | null): boolean {
+function isTokenExpired(decoded: DecodedProxyToken | null): boolean {
   if (!decoded || !decoded.exp) return true;
   const currentTime = Math.floor(Date.now() / 1000);
   return decoded.exp < currentTime;
@@ -92,7 +98,8 @@ export function proxy(request: NextRequest) {
         path.startsWith('/stores') ||
         path.startsWith('/categories') ||
         path.startsWith('/products') ||
-        path.startsWith('/brand')
+        path.startsWith('/brand') ||
+        path.startsWith('/customers')
       ) &&
       role !== 'BrandManager' &&
       role !== 'Administrator'
